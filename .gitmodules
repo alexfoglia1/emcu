@@ -1,0 +1,12 @@
+[submodule "core"]
+	path = core
+	url = git@github.com:alexfoglia1/emcu_core.git
+[submodule "runtime"]
+	path = runtime
+	url = git@github.com:alexfoglia1/emcu_run.git
+[submodule "asm"]
+	path = asm
+	url = git@github.com:alexfoglia1/emcu_asm.git
+[submodule "debugger"]
+	path = debugger
+	url = git@github.com:alexfoglia1/emcu_debugger.git
