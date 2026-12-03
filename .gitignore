@@ -1,5 +1,26 @@
+# C++ build artifacts
 *build*
 *Debug*
 *Release*
+
+# WinMerge / Quartus temporary files
 *.bak
-rtl/db
+
+# Quartus generated directories
+/rtl/db/
+/rtl/incremental_db/
+/rtl/output_files/
+/rtl/simulation/
+/rtl/qdb/
+/rtl/.qsys_edit/
+
+# Simulation artifacts
+*.wlf
+*.vcd
+*.vstf
+transcript
+
+# Quartus temporary files
+*.qws
+*.qdf
+*.qdf.backup
