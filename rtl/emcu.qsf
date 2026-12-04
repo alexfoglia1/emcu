@@ -76,23 +76,10 @@ set_global_assignment -name EDA_RUN_TOOL_AUTOMATICALLY OFF -section_id eda_desig
 set_global_assignment -name EDA_INPUT_DATA_FORMAT VQM -section_id eda_design_synthesis
 
 # Inputs - slide switches
-set_location_assignment PIN_C10 -to a
-set_location_assignment PIN_C11 -to b
-set_location_assignment PIN_D12 -to sel_mux
-set_location_assignment PIN_C12 -to sel_demux
 
 # Outputs - GPIO header
 
 # Electrical standards
-set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to a
-set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to b
-set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to sel_mux
-set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to sel_demux
-set_location_assignment PIN_W10 -to y[1]
-set_location_assignment PIN_V10 -to y[0]
-set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to y[0]
-set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to y[1]
-set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to y
 set_global_assignment -name ENABLE_OCT_DONE OFF
 set_global_assignment -name USE_CONFIGURATION_DEVICE ON
 set_global_assignment -name CRC_ERROR_OPEN_DRAIN OFF
@@ -101,4 +88,86 @@ set_global_assignment -name OUTPUT_IO_TIMING_NEAR_END_VMEAS "HALF VCCIO" -rise
 set_global_assignment -name OUTPUT_IO_TIMING_NEAR_END_VMEAS "HALF VCCIO" -fall
 set_global_assignment -name OUTPUT_IO_TIMING_FAR_END_VMEAS "HALF SIGNAL SWING" -rise
 set_global_assignment -name OUTPUT_IO_TIMING_FAR_END_VMEAS "HALF SIGNAL SWING" -fall
+set_location_assignment PIN_P11 -to clk
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to clk
+set_location_assignment PIN_D12 -to rst
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to rst
+set_location_assignment PIN_C10 -to increment
+set_location_assignment PIN_C11 -to load
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to load
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to increment
+
+# HEX0 - Least significant digit
+set_location_assignment PIN_C14 -to to_display[0]
+set_location_assignment PIN_E15 -to to_display[1]
+set_location_assignment PIN_C15 -to to_display[2]
+set_location_assignment PIN_C16 -to to_display[3]
+set_location_assignment PIN_E16 -to to_display[4]
+set_location_assignment PIN_D17 -to to_display[5]
+set_location_assignment PIN_C17 -to to_display[6]
+set_location_assignment PIN_D15 -to to_display[7]
+
+# HEX1
+set_location_assignment PIN_C18 -to to_display[8]
+set_location_assignment PIN_D18 -to to_display[9]
+set_location_assignment PIN_E18 -to to_display[10]
+set_location_assignment PIN_B16 -to to_display[11]
+set_location_assignment PIN_A17 -to to_display[12]
+set_location_assignment PIN_A18 -to to_display[13]
+set_location_assignment PIN_B17 -to to_display[14]
+set_location_assignment PIN_A16 -to to_display[15]
+
+# HEX2
+set_location_assignment PIN_B20 -to to_display[16]
+set_location_assignment PIN_A20 -to to_display[17]
+set_location_assignment PIN_B19 -to to_display[18]
+set_location_assignment PIN_A21 -to to_display[19]
+set_location_assignment PIN_B21 -to to_display[20]
+set_location_assignment PIN_C22 -to to_display[21]
+set_location_assignment PIN_B22 -to to_display[22]
+set_location_assignment PIN_A19 -to to_display[23]
+
+# HEX3 - Most significant digit
+set_location_assignment PIN_F21 -to to_display[24]
+set_location_assignment PIN_E22 -to to_display[25]
+set_location_assignment PIN_E21 -to to_display[26]
+set_location_assignment PIN_C19 -to to_display[27]
+set_location_assignment PIN_C20 -to to_display[28]
+set_location_assignment PIN_D19 -to to_display[29]
+set_location_assignment PIN_E17 -to to_display[30]
+set_location_assignment PIN_D22 -to to_display[31]
+
+# Electrical standard
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to to_display[0]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to to_display[1]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to to_display[2]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to to_display[3]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to to_display[4]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to to_display[5]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to to_display[6]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to to_display[7]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to to_display[8]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to to_display[9]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to to_display[10]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to to_display[11]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to to_display[12]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to to_display[13]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to to_display[14]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to to_display[15]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to to_display[16]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to to_display[17]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to to_display[18]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to to_display[19]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to to_display[20]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to to_display[21]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to to_display[22]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to to_display[23]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to to_display[24]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to to_display[25]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to to_display[26]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to to_display[27]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to to_display[28]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to to_display[29]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to to_display[30]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to to_display[31]
 set_instance_assignment -name PARTITION_HIERARCHY root_partition -to | -section_id Top

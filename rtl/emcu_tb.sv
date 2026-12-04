@@ -4,16 +4,14 @@ module emcu_tb;
 timeunit 1ns;
 timeprecision 1ps;
 
-reg[31:0] address = 32'hB0BAFE77;
-reg[31:0] pc;
-
 logic clk = 2'b0;
 logic rst = 2'b1;
 logic increment = 2'b0;
 logic load = 2'b0;
+logic [31:0] to_display;
 
 always begin
-	#5 clk = ~clk;
+	#5 clk = ~clk; 
 end
 
 initial begin
@@ -26,6 +24,6 @@ initial begin
 	#400 $stop;
 end
 
-emcu dut(.clk(clk), .rst(rst), .increment(increment), .load(load), .address(address), .pc(pc));
+emcu dut(.clk(clk), .rst(rst), .increment(increment), .load(load), .to_display(to_display));
 
 endmodule
