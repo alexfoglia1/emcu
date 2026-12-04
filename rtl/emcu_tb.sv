@@ -4,28 +4,28 @@ module emcu_tb;
 timeunit 1ns;
 timeprecision 1ps;
 
-reg a = 0;
-reg b = 1;
-reg sel_mux = 0;
-reg sel_demux = 0;
-reg [1:0] out;
+reg[31:0] address = 32'hB0BAFE77;
+reg[31:0] pc;
+
+logic clk = 2'b0;
+logic rst = 2'b1;
+logic increment = 2'b0;
+logic load = 2'b0;
+
+always begin
+	#5 clk = ~clk;
+end
 
 initial begin
-	#0
-	sel_demux = 0;	
-	sel_mux = 0;
-	#100
-	sel_demux = 0;
-	sel_mux = 1;
-	#200
-	sel_demux = 1;
-	sel_mux = 0;
-	#300
-	sel_demux = 1;
-	sel_mux = 1;
+	#10 increment = 2'b1;
+	#20 rst = 2'b0;
+	#50 load = 2'b1;
+	#100 load = 2'b0;
+	#200 increment = 2'b0;
+	#300 rst = 2'b1;
 	#400 $stop;
 end
 
-emcu dut(.a(a), .b(b), .sel_mux(sel_mux), .sel_demux(sel_demux), .y(out));
+emcu dut(.clk(clk), .rst(rst), .increment(increment), .load(load), .address(address), .pc(pc));
 
 endmodule
