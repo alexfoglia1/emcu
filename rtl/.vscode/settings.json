@@ -1,0 +1,8 @@
+{
+    "verilog.lint.slang.args": "--error-limit 200 -y C:/Users/alex1/git/emcu/rtl",
+    "verilog.moduleGlobs": [
+        "**/*.sv",
+        "**/*.v"
+    ],
+    "verilog.index.enableSymlinks": true
+}
