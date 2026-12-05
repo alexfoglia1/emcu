@@ -90,12 +90,8 @@ set_global_assignment -name OUTPUT_IO_TIMING_FAR_END_VMEAS "HALF SIGNAL SWING" -
 set_global_assignment -name OUTPUT_IO_TIMING_FAR_END_VMEAS "HALF SIGNAL SWING" -fall
 set_location_assignment PIN_P11 -to clk
 set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to clk
-set_location_assignment PIN_D12 -to rst
-set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to rst
-set_location_assignment PIN_C10 -to increment
-set_location_assignment PIN_C11 -to load
-set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to load
-set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to increment
+set_location_assignment PIN_B8 -to rst
+set_instance_assignment -name IO_STANDARD "3.3 V SCHMITT TRIGGER" -to rst
 
 # HEX0 - Least significant digit
 set_location_assignment PIN_C14 -to to_display[0]
