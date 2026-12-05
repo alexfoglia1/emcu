@@ -66,32 +66,128 @@ begin
 end
 endmodule
 
+module emcu_rf(input wire clk,
+			   input wire rst,
+			   input wire wr_en,
+			   input logic[5:0] wr_addr,
+			   input logic[31:0] wr_data,
+			   input logic[5:0] rd_addr_1,
+			   input logic[5:0] rd_addr_2,
+			   output logic[31:0] rd_data_1,
+			   output logic[31:0] rd_data_2);
+
+	logic [31:0] registers [63:0];
+	
+	assign rd_data_1 = registers[rd_addr_1];
+	assign rd_data_2 = registers[rd_addr_2];
+
+	always_ff @(posedge clk or posedge rst)
+	begin
+		if (rst) begin
+			for (int i = 0; i < 64; i = i + 1) begin
+				registers[i] <= 32'h0;
+			end
+		end
+		else begin
+			if (wr_en) begin
+				registers[wr_addr] <= wr_data;
+			end
+		end
+	end
+endmodule
+
+module emcu_alu(input wire clk,
+				input wire rst,
+				input wire en,
+				input logic[7:0] operation,
+				input logic signed[31:0] operand_1,
+				input logic signed[31:0] operand_2,
+				output logic signed[31:0] result,
+				output logic err_invalid_op,
+				output logic err_zero_div,
+				output logic err_overflow,
+				output logic err_underflow);
+
+	logic signed[63:0] temp_res;
+	logic temp_invalid_op;
+	logic temp_zero_div;
+	logic temp_overflow;
+	logic temp_underflow;
+	always_comb begin
+		temp_res = result;
+    	temp_invalid_op = 1'b0;
+    	temp_zero_div = 1'b0;
+		case (operation)
+		8'h2  : begin temp_res = operand_1 + operand_2; temp_invalid_op = 1'h0; end
+		8'h3  : begin temp_res = operand_1 - operand_2; temp_invalid_op = 1'h0; end
+		8'h4  : begin temp_res = operand_1 * operand_2; temp_invalid_op = 1'h0; end
+		8'h5  : begin
+		if (operand_2 == 0) begin
+			temp_res = result;
+			temp_zero_div = 1'h1;
+			end
+			else begin
+				temp_res = operand_1 / operand_2; temp_invalid_op = 1'h0; end
+			end
+		8'hf  : begin temp_res = operand_1 & operand_2; temp_invalid_op = 1'h0; end
+		8'he  : begin temp_res = operand_1 | operand_2; temp_invalid_op = 1'h0; end
+		8'h11 : begin temp_res = operand_1 ^ operand_2; temp_invalid_op = 1'h0; end
+		8'hd  : begin temp_res = ~(operand_1 | operand_2); temp_invalid_op = 1'h0; end
+		8'h12 : begin temp_res = ~(operand_1 & operand_2); temp_invalid_op = 1'h0; end
+		8'h10 : begin temp_res = ~(operand_1); temp_invalid_op = 1'h0; end
+		default: temp_invalid_op = 1'h1;
+		endcase
+		temp_overflow  = (temp_res > 64'sd2147483647);
+		temp_underflow = (temp_res < -64'sd2147483648);
+	end
+
+	always_ff @(posedge clk or posedge rst)
+	begin
+		if (rst) begin
+			result <= 32'b0;
+			err_invalid_op <= 0;
+			err_overflow <= 0;
+			err_underflow <= 0;
+			err_zero_div <= 0;
+		end
+		else begin
+			if (en) begin
+				err_invalid_op <= temp_invalid_op;
+				err_overflow <= temp_overflow;
+				err_underflow <= temp_underflow;
+				err_zero_div <= temp_zero_div;
+				result <= temp_res[31:0];
+			end
+		end
+	end
+endmodule
+
 module emcu(input wire clk,
-            input wire rst,
-			input wire increment,
-			input wire load,
-			output reg[31:0] to_display);
+			input wire rst,
+			input logic[7:0] operation,
+			input logic[31:0] operand_1,
+			input logic[31:0] operand_2,
+			output reg[31:0] to_display,
+			output wire[31:0] result,
+			output reg[3:0] errors);
 
-    logic [31:0] pc;
-    wire [31:0] address = 32'h0000DEAD;
-
-	logic [25:0] cnt;
 	logic [7:0] dig1;
 	logic [7:0] dig2;
 	logic [7:0] dig3;
 	logic [7:0] dig4;
 
-	wire tick;
-	emcu_counter clock_div(.clk(clk), .rst(rst), .counter(cnt));
-	assign tick = (cnt == 26'd49999999);
 
-	emcu_pc program_counter(.clk(clk), .rst(rst), .increment(increment & tick), .load(load), .address(address), .pc(pc));
-	emcu_hexdec_builtin_led dec1(.to_encode(pc[3:0]), .decoded(dig1));
-	emcu_hexdec_builtin_led dec2(.to_encode(pc[7:4]), .decoded(dig2));
-	emcu_hexdec_builtin_led dec3(.to_encode(pc[11:8]), .decoded(dig3));
-	emcu_hexdec_builtin_led dec4(.to_encode(pc[15:12]), .decoded(dig4));
+	emcu_pc program_counter(.clk(clk), .rst(0), .increment(0), .load(0), .address(32'h0), .pc());
+	emcu_rf register_file(.clk(clk), .rst(0), .wr_en(0), .wr_addr(0), .wr_data(0), .rd_addr_1(0), .rd_addr_2(0), .rd_data_1(), .rd_data_2());
+	emcu_alu alu(.clk(clk), .rst(rst), .en(1), .operation(operation), .operand_1(operand_1), .operand_2(operand_2), .result(result), .err_invalid_op(errors[0]), .err_overflow(errors[1]), .err_underflow(errors[2]), .err_zero_div(errors[3]));
 
-	always @(*)
+	// Aggiungi qua
+	emcu_hexdec_builtin_led dec1(.to_encode(result[3:0]), .decoded(dig1));
+	emcu_hexdec_builtin_led dec2(.to_encode(result[7:4]), .decoded(dig2));
+	emcu_hexdec_builtin_led dec3(.to_encode(result[11:8]), .decoded(dig3));
+	emcu_hexdec_builtin_led dec4(.to_encode(result[15:12]), .decoded(dig4));
+
+	always @(posedge clk)
 	begin
 		to_display[7:0] = dig1;
 		to_display[15:8] = dig2;
