@@ -444,7 +444,7 @@ module emcu_cpu_control(input logic clk,										// Clock da esterno
 				_NOP, _LIM, _JMP: begin
 					state <= WR_BACK;
 				end
-				_SUM : begin
+				_SUM, _SUB : begin
 					enable_alu <= 1'b1;
 					alu_operand_1_index_in_instr <= 2'h1;
 					alu_operand_2_index_in_instr <= 2'h2;
@@ -474,6 +474,12 @@ module emcu_cpu_control(input logic clk,										// Clock da esterno
 				_SUM : begin
 					cpu_increment_pc <= 1'b1;
 					store_rf <= 1'b1;
+					store_rf_register <= op1_All[5:0];
+					store_rf_value <= last_alu_result;
+				end
+				_SUB : begin
+					cpu_increment_pc <= 1'b1;
+					store_rf <= 1'h1;
 					store_rf_register <= op1_All[5:0];
 					store_rf_value <= last_alu_result;
 				end
