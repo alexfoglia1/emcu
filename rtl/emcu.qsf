@@ -79,48 +79,46 @@ set_global_assignment -name OUTPUT_IO_TIMING_NEAR_END_VMEAS "HALF VCCIO" -rise
 set_global_assignment -name OUTPUT_IO_TIMING_NEAR_END_VMEAS "HALF VCCIO" -fall
 set_global_assignment -name OUTPUT_IO_TIMING_FAR_END_VMEAS "HALF SIGNAL SWING" -rise
 set_global_assignment -name OUTPUT_IO_TIMING_FAR_END_VMEAS "HALF SIGNAL SWING" -fall
-set_location_assignment PIN_P11 -to clk
-set_location_assignment PIN_B8 -to rst
 
 # HEX0 - Least significant digit
-set_location_assignment PIN_C14 -to to_display[0]
-set_location_assignment PIN_E15 -to to_display[1]
-set_location_assignment PIN_C15 -to to_display[2]
-set_location_assignment PIN_C16 -to to_display[3]
-set_location_assignment PIN_E16 -to to_display[4]
-set_location_assignment PIN_D17 -to to_display[5]
-set_location_assignment PIN_C17 -to to_display[6]
-set_location_assignment PIN_D15 -to to_display[7]
+set_location_assignment PIN_C14 -to to_display[0][0]
+set_location_assignment PIN_E15 -to to_display[0][1]
+set_location_assignment PIN_C15 -to to_display[0][2]
+set_location_assignment PIN_C16 -to to_display[0][3]
+set_location_assignment PIN_E16 -to to_display[0][4]
+set_location_assignment PIN_D17 -to to_display[0][5]
+set_location_assignment PIN_C17 -to to_display[0][6]
+set_location_assignment PIN_D15 -to to_display[0][7]
 
 # HEX1
-set_location_assignment PIN_C18 -to to_display[8]
-set_location_assignment PIN_D18 -to to_display[9]
-set_location_assignment PIN_E18 -to to_display[10]
-set_location_assignment PIN_B16 -to to_display[11]
-set_location_assignment PIN_A17 -to to_display[12]
-set_location_assignment PIN_A18 -to to_display[13]
-set_location_assignment PIN_B17 -to to_display[14]
-set_location_assignment PIN_A16 -to to_display[15]
+set_location_assignment PIN_C18 -to to_display[1][0]
+set_location_assignment PIN_D18 -to to_display[1][1]
+set_location_assignment PIN_E18 -to to_display[1][2]
+set_location_assignment PIN_B16 -to to_display[1][3]
+set_location_assignment PIN_A17 -to to_display[1][4]
+set_location_assignment PIN_A18 -to to_display[1][5]
+set_location_assignment PIN_B17 -to to_display[1][6]
+set_location_assignment PIN_A16 -to to_display[1][7]
 
 # HEX2
-set_location_assignment PIN_B20 -to to_display[16]
-set_location_assignment PIN_A20 -to to_display[17]
-set_location_assignment PIN_B19 -to to_display[18]
-set_location_assignment PIN_A21 -to to_display[19]
-set_location_assignment PIN_B21 -to to_display[20]
-set_location_assignment PIN_C22 -to to_display[21]
-set_location_assignment PIN_B22 -to to_display[22]
-set_location_assignment PIN_A19 -to to_display[23]
+set_location_assignment PIN_B20 -to to_display[2][0]
+set_location_assignment PIN_A20 -to to_display[2][1]
+set_location_assignment PIN_B19 -to to_display[2][2]
+set_location_assignment PIN_A21 -to to_display[2][3]
+set_location_assignment PIN_B21 -to to_display[2][4]
+set_location_assignment PIN_C22 -to to_display[2][5]
+set_location_assignment PIN_B22 -to to_display[2][6]
+set_location_assignment PIN_A19 -to to_display[2][7]
 
 # HEX3 - Most significant digit
-set_location_assignment PIN_F21 -to to_display[24]
-set_location_assignment PIN_E22 -to to_display[25]
-set_location_assignment PIN_E21 -to to_display[26]
-set_location_assignment PIN_C19 -to to_display[27]
-set_location_assignment PIN_C20 -to to_display[28]
-set_location_assignment PIN_D19 -to to_display[29]
-set_location_assignment PIN_E17 -to to_display[30]
-set_location_assignment PIN_D22 -to to_display[31]
+set_location_assignment PIN_F21 -to to_display[3][0]
+set_location_assignment PIN_E22 -to to_display[3][1]
+set_location_assignment PIN_E21 -to to_display[3][2]
+set_location_assignment PIN_C19 -to to_display[3][3]
+set_location_assignment PIN_C20 -to to_display[3][4]
+set_location_assignment PIN_D19 -to to_display[3][5]
+set_location_assignment PIN_E17 -to to_display[3][6]
+set_location_assignment PIN_D22 -to to_display[3][7]
 
 # Electrical standard
 set_global_assignment -name SYSTEMVERILOG_FILE emcu_soc.sv
@@ -131,43 +129,47 @@ set_global_assignment -name SYSTEMVERILOG_FILE emcu_cpu_tb.sv
 set_global_assignment -name PARTITION_NETLIST_TYPE SOURCE -section_id Top
 set_global_assignment -name PARTITION_FITTER_PRESERVATION_LEVEL PLACEMENT_AND_ROUTING -section_id Top
 set_global_assignment -name PARTITION_COLOR 16764057 -section_id Top
-set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to clk
-set_instance_assignment -name IO_STANDARD "3.3 V SCHMITT TRIGGER" -to rst
-set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to to_display[0]
-set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to to_display[1]
-set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to to_display[2]
-set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to to_display[3]
-set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to to_display[4]
-set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to to_display[5]
-set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to to_display[6]
-set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to to_display[7]
-set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to to_display[8]
-set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to to_display[9]
-set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to to_display[10]
-set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to to_display[11]
-set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to to_display[12]
-set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to to_display[13]
-set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to to_display[14]
-set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to to_display[15]
-set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to to_display[16]
-set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to to_display[17]
-set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to to_display[18]
-set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to to_display[19]
-set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to to_display[20]
-set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to to_display[21]
-set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to to_display[22]
-set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to to_display[23]
-set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to to_display[24]
-set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to to_display[25]
-set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to to_display[26]
-set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to to_display[27]
-set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to to_display[28]
-set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to to_display[29]
-set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to to_display[30]
-set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to to_display[31]
-set_instance_assignment -name PARTITION_HIERARCHY root_partition -to | -section_id Top
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to to_display[0][0]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to to_display[0][1]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to to_display[0][2]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to to_display[0][3]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to to_display[0][4]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to to_display[0][5]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to to_display[0][6]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to to_display[0][7]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to to_display[1][0]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to to_display[1][1]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to to_display[1][2]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to to_display[1][3]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to to_display[1][4]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to to_display[1][5]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to to_display[1][6]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to to_display[1][7]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to to_display[2][0]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to to_display[2][1]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to to_display[2][2]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to to_display[2][3]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to to_display[2][4]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to to_display[2][5]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to to_display[2][6]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to to_display[2][7]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to to_display[3][0]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to to_display[3][1]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to to_display[3][2]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to to_display[3][3]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to to_display[3][4]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to to_display[3][5]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to to_display[3][6]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to to_display[3][7]
+
+set_location_assignment PIN_C10 -to rst
+set_location_assignment PIN_B8 -to clk
+
 set_global_assignment -name EDA_TEST_BENCH_NAME emcu_cpu_tb -section_id eda_simulation
 set_global_assignment -name EDA_DESIGN_INSTANCE_NAME NA -section_id emcu_cpu_tb
 set_global_assignment -name EDA_TEST_BENCH_MODULE_NAME emcu_cpu_tb -section_id emcu_cpu_tb
 set_global_assignment -name EDA_TEST_BENCH_FILE emcu_isa_pkg.sv -section_id emcu_cpu_tb
 set_global_assignment -name EDA_TEST_BENCH_FILE emcu_cpu_tb.sv -section_id emcu_cpu_tb
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to rst
+set_instance_assignment -name IO_STANDARD "3.3 V SCHMITT TRIGGER" -to clk
+set_instance_assignment -name PARTITION_HIERARCHY root_partition -to | -section_id Top

@@ -1,8 +1,13 @@
 module emcu_soc(
-    input logic cpu_clk,
-    input logic cpu_rst,
-    input logic mem_clk,
-    input logic mem_rst
+    //input logic cpu_clk,
+    //input logic cpu_rst,
+    //input logic mem_clk,
+    //input logic mem_rst, TODO clock domain crossing
+    input wire clk,
+    input wire rst,
+
+    
+    output logic [7:0] to_display[4]
 );
 
     logic mem_req;
@@ -13,19 +18,20 @@ module emcu_soc(
     logic mem_ready;
     logic mem_error;
 
-    emcu_cpu cpu(.clk(cpu_clk),
-                 .rst(cpu_rst),
+    emcu_cpu cpu(.clk(clk),
+                 .rst(rst),
                  .mem_req(mem_req),
                  .mem_write(mem_write),
                  .mem_addr(mem_addr),
                  .mem_wdata(mem_wdata),
                  .mem_rdata(mem_rdata),
                  .mem_ready(mem_ready),
-                 .mem_error(mem_error)
+                 .mem_error(mem_error),
+                 .to_display(to_display)
     );
 
-    emcu_mem_ctrl_ext mem_ctrl(.mem_clk(mem_clk),
-                               .mem_rst(mem_rst),
+    emcu_mem_ctrl_ext mem_ctrl(.mem_clk(clk),
+                               .mem_rst(rst),
                                .mem_req(mem_req),
                                .mem_write(mem_write),
                                .mem_addr(mem_addr),
@@ -33,7 +39,5 @@ module emcu_soc(
                                .mem_rdata(mem_rdata),
                                .mem_ready(mem_ready),
                                .mem_error(mem_error));
-
-    // Istanza emcu_mem_ctrl_ext
 
 endmodule

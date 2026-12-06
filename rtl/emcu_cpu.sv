@@ -495,8 +495,11 @@ module emcu_cpu(
 
     input logic [7:0] mem_rdata,
     input logic mem_ready,
-    input logic mem_error
+    input logic mem_error,
+
+	output logic [7:0] to_display[4]
 );
+
 /** CPU internal registers **/
 	logic [103:0] instruction_register;
 	logic [31:0] program_counter;
@@ -571,6 +574,21 @@ module emcu_cpu(
 									.store_rf(rf_write_enable),
 									.store_rf_register(rf_write_addr),
 									.store_rf_value(rf_write_data));
+
+	logic [7:0] dig1;
+	logic [7:0] dig2;
+	logic [7:0] dig3;
+	logic [7:0] dig4;
+
+	emcu_hexdec_builtin_led dec1(.to_encode(program_counter[3:0]), .decoded(dig1));
+	emcu_hexdec_builtin_led dec2(.to_encode(program_counter[7:4]), .decoded(dig2));
+	emcu_hexdec_builtin_led dec3(.to_encode(program_counter[11:8]), .decoded(dig3)); 
+	emcu_hexdec_builtin_led dec4(.to_encode(program_counter[15:12]), .decoded(dig4));
+
+	assign to_display[0] = dig1;
+	assign to_display[1] = dig2;
+	assign to_display[2] = dig3;
+	assign to_display[3] = dig4;
 	
 	always_ff @(posedge clk or posedge rst) begin
     if (rst)
@@ -582,7 +600,6 @@ module emcu_cpu(
 	always_comb begin
 		mem_address_to_access = 32'b0; // Per ora è a 0 tanto sono implementate solo NOP JUMP SUM e LIM, e nel caso di una d_or_i 0 mem_interface non legge data_address ma program_counter
 		mem_data_to_write = 32'b0; // Come sopra, in piu queste istruzioni non prevedono minimamente scrittura in memoria
-
 		case (alu_operand_1_index_in_instr)
 			2'h0: rf_read_addr_1 = op1_All[5:0];
 			2'h1: rf_read_addr_1 = op2_All[5:0];

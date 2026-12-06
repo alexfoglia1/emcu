@@ -8,6 +8,7 @@ module emcu_cpu_tb;
     logic mem_req, mem_write, mem_ready, mem_error;
     logic [31:0] mem_addr;
     logic [7:0] mem_wdata, mem_rdata;
+	 logic [7:0] to_display[4];
 
     emcu_cpu dut (.*);
 
