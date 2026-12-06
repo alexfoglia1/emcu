@@ -1,6 +1,6 @@
 `timescale 1ns/1ps
 
-module emcu_tb;
+module emcu_cpu_tb;
     logic clk = 1'b0;
     always #10 clk = ~clk; // 50 MHz
 
