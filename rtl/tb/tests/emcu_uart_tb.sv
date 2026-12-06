@@ -1,3 +1,4 @@
+
 `timescale 1ns/1ps
 
 module emcu_uart_tb;
@@ -6,58 +7,38 @@ import emcu_tb_pkg::*;
 
 logic clk = 1'b0;
 logic rst = 1'b1;
-logic wr_en = 1'b0;
-logic rd_en = 1'b0;
-logic [7:0] wr_data;
-logic [7:0] rd_data;
-logic fifo_full;
-logic fifo_empty;
 
-emcu_uart_fifo dut(.*); 
+logic tx = 1'b0;
+logic [7:0] tx_byte = 8'h00;
+logic txd;
+
+emcu_uart dut(.*);
 
 always begin
     #(CLK_PERIOD_NS / 2.0) clk = ~clk;
 end
 
-int unsigned test_phase = 0;
-
-always @(negedge clk) begin
-    if (test_phase == 0) begin
-        test_phase = 1;
-        rst = 0;
-        wr_en = 1;
-        wr_data = 8'haa;
-    end
-    else if (test_phase == 1) begin
-        test_phase = 2;
-        rst = 0;
-        wr_en = 0;
-        rd_en = 1;
-    end
-    else if (test_phase == 2) begin
-        test_phase = 3;
-        rst = 0;
-        wr_en = 1;
-        rd_en = 0;
-        wr_data = 8'hbc;
-    end    
-    else if (test_phase == 3) begin
-        test_phase = 4;
-        rst = 0;
-        wr_en = 1;
-        rd_en = 1;
-    end
-    else if (test_phase == 4) begin
-        test_phase = 0;
-        rst = 0;
-        wr_en = 0;
-        rd_en = 0;
-    end
-end
-
 initial begin
-#500;
-    $display("UART TEST END");
+    // Asserisco reset
+    repeat (4) @(negedge clk);
+    rst = 1'b0;
+
+    // Invio un byte a caso (0xA5)
+    @(negedge clk);
+    tx_byte = 8'hA5;
+    tx = 1'b1;
+
+    // Qua per come ho progettato la UART, tx deve essere un impulso altrimenti invio a dritto
+    @(negedge clk);
+    tx = 1'b0;
+
+    $display("Requested TX byte: 0x%02h", tx_byte);
+
+    // 434 clock per bit, 11 fronti passati in FSM transmit, piu stato complete. lo aspetto per sicurezza e mi guardo l'osciloscopino in wave
+    repeat (12 * 434) @(negedge clk);
+
+    $display("Simulation completed");
     $finish;
 end
+
 endmodule
