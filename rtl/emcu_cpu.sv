@@ -1,0 +1,601 @@
+module emcu_hexdec_builtin_led(input logic[3:0] to_encode, output logic[7:0] decoded);
+	always @(*) begin
+		case (to_encode) 
+			4'h0 : decoded = 8'b11000000;
+			4'h1 : decoded = 8'b11111001;
+			4'h2 : decoded = 8'b10100100;
+			4'h3 : decoded = 8'b10110000;
+			4'h4 : decoded = 8'b10011001;
+			4'h5 : decoded = 8'b10010010;
+			4'h6 : decoded = 8'b10000010;
+			4'h7 : decoded = 8'b11111000;
+			4'h8 : decoded = 8'b10000000;
+			4'h9 : decoded = 8'b10010000;
+			4'ha : decoded = 8'b10001000;
+			4'hb : decoded = 8'b10000011;
+			4'hc : decoded = 8'b11000110;
+			4'hd : decoded = 8'b10100001;
+			4'he : decoded = 8'b10000110;
+			4'hf : decoded = 8'b10001110;
+			default : decoded = 8'b11111111;
+		endcase
+	end
+endmodule
+
+module emcu_counter(input wire clk,
+					input wire rst,
+					output logic[25:0] counter);
+
+	always_ff @(posedge clk or posedge rst)
+	begin
+		if (rst) begin
+			counter <= 26'h0;
+		end else begin
+			if (counter == 26'd49999999) begin
+				counter <= 26'h0;
+			end
+			else begin
+				counter <= counter + 26'h1;
+			end
+		end
+	end
+endmodule
+
+module emcu_pc(input wire clk,
+			   input wire rst,
+			   input wire increment,
+			   input wire load,
+			   input reg[31:0] address,
+			   output reg[31:0] pc);
+
+always_ff @ (posedge clk or posedge rst)
+begin
+	if (rst) begin
+		pc <= 32'h0;
+	end
+	else begin
+		if (load) begin
+			pc <= address;
+		end
+		else begin
+			if (increment) begin
+				pc <= pc + 32'hd;
+			end
+		end
+	end
+end
+endmodule
+
+module emcu_rf(input wire clk,
+			   input wire rst,
+			   input wire wr_en,
+			   input logic[5:0] wr_addr,
+			   input logic[31:0] wr_data,
+			   input logic[5:0] rd_addr_1,
+			   input logic[5:0] rd_addr_2,
+			   output logic[31:0] rd_data_1,
+			   output logic[31:0] rd_data_2);
+
+	logic [31:0] registers [63:0];
+	
+	assign rd_data_1 = registers[rd_addr_1];
+	assign rd_data_2 = registers[rd_addr_2];
+
+	always_ff @(posedge clk or posedge rst)
+	begin
+		if (rst) begin
+			for (int i = 0; i < 64; i = i + 1) begin
+				registers[i] <= 32'h0;
+			end
+		end
+		else begin
+			if (wr_en) begin
+				registers[wr_addr] <= wr_data;
+			end
+		end
+	end
+endmodule
+
+module emcu_alu(input wire clk,
+				input wire rst,
+				input wire en,
+				input logic[7:0] operation,
+				input logic signed[31:0] operand_1,
+				input logic signed[31:0] operand_2,
+				output logic signed[31:0] result,
+				output logic err_invalid_op,
+				output logic err_zero_div,
+				output logic err_overflow,
+				output logic err_underflow);
+import emcu_isa_pkg::*;
+
+	logic signed[63:0] temp_res;
+	logic temp_invalid_op;
+	logic temp_zero_div;
+	logic temp_overflow;
+	logic temp_underflow;
+	always_comb begin
+		temp_res = result;
+    	temp_invalid_op = 1'b0;
+    	temp_zero_div = 1'b0;
+		case (operation)
+		_SUM : begin temp_res = operand_1 + operand_2; temp_invalid_op = 1'h0; end
+		_SUB : begin temp_res = operand_1 - operand_2; temp_invalid_op = 1'h0; end
+		_MUL : begin temp_res = operand_1 * operand_2; temp_invalid_op = 1'h0; end
+		_DIV : begin
+		if (operand_2 == 0) begin
+			temp_res = result;
+			temp_zero_div = 1'h1;
+			end
+			else begin
+				temp_res = operand_1 / operand_2; temp_invalid_op = 1'h0; end
+			end
+		_AND : begin temp_res = operand_1 & operand_2; temp_invalid_op = 1'h0; end
+		_ORR : begin temp_res = operand_1 | operand_2; temp_invalid_op = 1'h0; end
+		_XOR : begin temp_res = operand_1 ^ operand_2; temp_invalid_op = 1'h0; end
+		_NOR : begin temp_res = ~(operand_1 | operand_2); temp_invalid_op = 1'h0; end
+		_NND : begin temp_res = ~(operand_1 & operand_2); temp_invalid_op = 1'h0; end
+		_NOT : begin temp_res = ~(operand_1); temp_invalid_op = 1'h0; end
+		_JEQ : temp_res = (operand_1 == operand_2);
+		_JGT : temp_res = ($unsigned(operand_1) > $unsigned(operand_2));
+		_JLT : temp_res = ($unsigned(operand_1) < $unsigned(operand_2));
+		_JNE : temp_res = (operand_1 != operand_2);
+		default: temp_invalid_op = 1'h1;
+		endcase
+		temp_overflow  = (temp_res > 64'sd2147483647);
+		temp_underflow = (temp_res < -64'sd2147483648);
+	end
+
+	always_ff @(posedge clk or posedge rst)
+	begin
+		if (rst) begin
+			result <= 32'b0;
+			err_invalid_op <= 0;
+			err_overflow <= 0;
+			err_underflow <= 0;
+			err_zero_div <= 0;
+		end
+		else begin
+			if (en) begin
+				err_invalid_op <= temp_invalid_op;
+				err_overflow <= temp_overflow;
+				err_underflow <= temp_underflow;
+				err_zero_div <= temp_zero_div;
+				result <= temp_res[31:0];
+			end
+		end
+	end
+endmodule
+
+module emcu_instr_dec(
+	input logic[103:0]  instruction,
+	output logic[7:0]  opcode,
+	output logic[31:0] op1_All,
+	output logic[31:0] op2_All,
+	output logic[31:0] op3_All);
+
+	assign opcode = instruction[7:0];
+	assign op1_All = instruction[39:8];
+	assign op2_All = instruction[71:40];
+	assign op3_All = instruction[103:72];
+endmodule
+
+module emcu_memory(
+	/** From CPU internal **/
+	input wire clk,
+	input wire rst,
+	input wire en,
+	input wire d_or_i, //0 is instruction, 1 is data
+	input wire read_or_write, //0 is write, 1 is read
+	input logic[3:0] 	transfer_width, 
+	input logic[31:0]   program_counter,
+	input logic[31:0]   data_address,
+	input logic[31:0]	data_to_mem,
+	/** To CPU internal **/
+	output logic[103:0] data_from_mem,
+	output logic busy,
+	output logic done,
+	output logic err,
+
+	/** From CPU external **/
+	input logic [7:0] mem_rdata,
+	input logic mem_ready,
+	input logic mem_error,
+	/** To CPU external **/
+	output logic mem_req,
+	output logic mem_write,
+	output logic [31:0] mem_addr,
+	output logic [7:0] mem_wdata
+);
+	typedef enum logic [1:0] {
+    IDLE, 		//2'b00
+    WRITE,		//2'b01
+	READ,		//2'b10
+    COMPLETE 	//2'b11
+	} state_t;
+
+	logic [3:0] byte_transfer_index; // posso trasferire contemporaneamente max 13 byte, quindi 4 bit son sufficienti (log2(13) = 3.7)
+	logic [3:0] n_bytes_to_transfer; // come sopra posso trasferire max 13 byte mi bastano 4 bit
+	logic [31:0] current_address; // indirizzo verso cui scrivo o da cui sto leggendo
+	logic [31:0] write_buffer; // Buffer per ricordarmi cosa dovevo scrivere in memoria
+
+	state_t state; // Stato FSM
+	logic [31:0] cpu_mem_addr; // Vero indirizzo di destinazione
+	assign cpu_mem_addr = (d_or_i) ? data_address : program_counter;
+
+	logic invalid_data_transfer_width;
+	assign invalid_data_transfer_width = transfer_width != 4'h1 && transfer_width != 4'h2 && transfer_width != 4'h4;
+
+	always_ff @(posedge clk)
+	begin
+		if (rst) begin
+			// Resetting outputs to CPU
+			data_from_mem <= 104'h0;
+			busy <= 1'b0;
+			done <= 1'b0;
+			err  <= 1'b0;
+
+			// Resetting outputs to mem controller
+			mem_req <= 1'b0;
+			mem_write <= 1'b0;
+			mem_addr <= 32'h0;
+			mem_wdata <= 8'h0;
+
+			// Resetting my own state
+			state <= IDLE;
+		end
+		else begin 
+			case (state)
+				IDLE: begin
+					done <= 1'b0;
+					if (en) begin
+						/** Set output to CPU **/
+						busy <= 1'b1;
+						data_from_mem <= 32'h0;
+
+						err <= 1'b0;
+						/** Set local state **/
+						byte_transfer_index <= 1'b0;
+						current_address <= cpu_mem_addr;
+						write_buffer <= data_to_mem;
+							
+						if (d_or_i && invalid_data_transfer_width) begin
+							err <= 1'b1;
+							mem_req <= 1'b0;
+							state <= COMPLETE;
+						end
+						else begin
+							if (d_or_i) begin
+								n_bytes_to_transfer <= transfer_width;
+								state <= read_or_write ? READ : WRITE;
+							end else begin
+								n_bytes_to_transfer <= 4'hd; // Ignoro transfer_width, può essere qualsiasi cosa questa transfer ha ampiezza 13 byte
+								state <= READ; // Come sopra, ignoro read_or_write, può essere qualsiasi cosa questa trasnfer è una READ 
+							end
+							/** Set output to memory controller **/
+							mem_req <= 1'b1;
+							mem_write <= (d_or_i && !read_or_write);
+							mem_addr <= cpu_mem_addr; // Che è esattamente il current_address, non posso però riusarlo ora perchè sono ff sullo stesso fronte di salite del clock quindi leggerei il vecchio valore
+							mem_wdata <= data_to_mem[7:0]; // Come sopra è esattamente il write buffer ma non posso riusarlo ora perchè non è già assegnato solo perchè l'istruzione di assegnazione compare prima di questa
+						end
+					end
+				end
+				READ: begin
+					
+					if (mem_error) begin
+						/* Output the failure to CPU and go to complete */
+						err <= 1'b1;
+						mem_req <= 1'b0;
+						state <= COMPLETE;
+					end
+					else begin
+						if (mem_ready) begin
+							/** Tell CPU we have one byte **/
+							data_from_mem[byte_transfer_index * 8 +:8] <= mem_rdata;
+							byte_transfer_index <= byte_transfer_index + 4'b1;
+							mem_addr <= current_address + 32'd1;
+							current_address <= current_address + 32'd1;
+							if (byte_transfer_index == n_bytes_to_transfer - 4'h1) begin
+								mem_req <= 1'b0;
+								state <= COMPLETE;
+							end
+						end
+					end
+				end
+				WRITE: begin
+					if (mem_error) begin
+						/* Output the failure to CPU and go to complete */
+						err <= 1'b1;
+						mem_req <= 1'b0;
+						state <= COMPLETE;
+					end
+					else begin
+						if (mem_ready) begin
+							/** Store the byte we want to memory **/
+							byte_transfer_index <= byte_transfer_index + 4'b1;
+							mem_addr <= current_address + 32'd1;
+							current_address <= current_address + 32'd1;
+							if (byte_transfer_index == n_bytes_to_transfer -4'h1) begin
+								mem_req <= 1'b0;
+								state <= COMPLETE;
+							end
+							else begin
+								mem_wdata <= write_buffer[(byte_transfer_index + 4'b1) * 8 +:8];
+							end
+						end
+					end
+				end
+				COMPLETE: begin
+					done <= 1'b1;
+					busy <= 1'b0;
+					state <= IDLE;
+					/** In caso eventuali errori siano segnalati, è CPU che se ne deve occupare **/
+				end
+			endcase
+		end
+	end
+endmodule
+
+module emcu_cpu_control(input logic clk,										// Clock da esterno
+						input logic rst,										// La CPU mi ha detto se devo stare in reset (potrebbe anche esserci un unico reset globale esterno, da decidere)
+
+						input logic mem_busy,									// La CPU mi ha detto se la memoria è occupata
+						input logic mem_done,									// La CPU mi ha detto se la memoria ha terminato un trasferimento
+						input logic mem_err,									// La CPU mi ha detto se la memoria ha riscontrato un errore
+
+						input logic[7:0] opcode,								// La CPU mi ha detto quale opcode sta attualmente eseguendo
+						input logic[31:0] op1_All,								// La CPU mi ha detto qual è il valore dell'operando 1 fetchato
+						input logic[31:0] op2_All,								// La CPU mi ha detto qual è il valore dell'operando 2 fetchato
+						input logic[31:0] op3_All,								// La CPU mi ha detto qual è il valore dell'operando 3 fetchato
+						
+						input logic[31:0] last_alu_result,						// La CPU mi ha detto cosa ha restituito la ALU
+						
+						output logic enable_mem,								// Dirà alla CPU se accedere alla memoria
+						output logic mem_read_or_write,							// Dirà alla CPU se l'accesso in memoria è una lettura o una scrittura
+						output logic mem_operation_about_data_or_instruction, 	// Dirà alla CPU se l'operazione da fare in memoria riguarda dati o è il caricamento di una istruzione
+						output logic[3:0] mem_transfer_width,					// Dirà alla CPU quanti byte è larga la transazione di memoria
+						output logic cpu_increment_pc,							// Dirà alla CPU se deve incrementare il program counter
+						output logic cpu_set_pc_address,						// Dirà alla CPU se deve caricare un indirizzo nel program counter
+						output logic[31:0]cpu_pc_address_value,					// Dirà alla CPU quale indirizzo caricare nel program counter
+						output logic cpu_load_instruction,						// Dirà alla CPU se i 13 byte che riceve dalla memoria li deve caricare nell'istruzione corrente
+
+						output logic enable_alu,								// Dirà alla CPU se è il caso di abilitare la ALU, se sì, la ALU accetta direttamente opcode che già mi ha detto CPU
+						output logic[1:0] alu_operand_1_index_in_instr,			// Dirà alla CPU qual è l'indice 0,1,2 tra gli operandi dell'istruzione da passare come operand 1 alla ALU
+						output logic[1:0] alu_operand_2_index_in_instr,			// Dirà alla CPU qual è l'indice 0,1,2 tra gli operandi dell'istruzione da passare come operand 2 alla ALU
+						//output logic[1:0] mov_source_index_in_instr,			// Dirà alla CPU qual è l'indice 0,1,2 tra gli operandi dell'istruzione che rappresenta la sorgente di una MOV
+						//output logic[1:0] mov_dest_index_in_instr,			// Dirà alla CPU qual è l'indice 0,1,2 tra gli operandi dell'istruzione che rappresenta la destinazione di una MOV
+						//output logic store_return_address						// Dirà alla CPU di salvarsi il PC corrente in RA
+						output logic store_rf,									// Dirà alla CPU di aggiornare il Register File
+						output logic[5:0] store_rf_register,					// Dirà alla CPU quale registro aggiornare
+						output logic[31:0] store_rf_value						// Dirà alla CPU quale valore salvare nel registro da aggiornare
+						);
+
+	import emcu_isa_pkg::*;						
+	typedef enum logic [2:0] {
+    FETCH, 		 //3'b000
+	FETCH_WAIT,	 //3'b001 Questo stato mi serve per de-asserire enable_mem in quanto è un impulso dato a CPU
+    DECODE,		 //3'b010
+	EXECUTE,	 //3'b011
+	ALU_WAIT,	 //3'b100 Questo stato mi serve per attendere che la ALU abbia finito la sua operazione
+    WR_BACK, 	 //3'b101
+	WR_BACK_WAIT //3'b110 Questo stato mi serve per de-asserire enable_mem in quanto è un impulso dato a CPU
+	} cpu_ctrl_state_t;	
+
+	cpu_ctrl_state_t state;
+
+
+	always_ff @(posedge clk)
+	begin
+		if (rst) begin
+			enable_mem <= 1'b0;
+			mem_read_or_write <= 1'b0;
+			mem_operation_about_data_or_instruction <= 1'b0;
+			cpu_increment_pc <= 1'b0;
+			cpu_set_pc_address <= 1'b0;
+			mem_transfer_width <= 4'h0;
+			cpu_pc_address_value <= 32'h0;
+			cpu_load_instruction <= 1'b0;
+			enable_alu <= 1'b0;
+			alu_operand_1_index_in_instr <= 2'h0;
+			alu_operand_2_index_in_instr <= 2'h0;
+			//store_return_address <= 1'b0;
+			store_rf <= 1'b0;
+			store_rf_register <= 5'h0;
+			store_rf_value <= 32'b0;
+
+			state <= FETCH;
+		end
+		else begin
+			/* Resetto i segnali impulsivi per precauzione, sennò potrebbe succedere che entro in fetch con mem busy dopo aver asserito increment_pc e set_pc_address, quindi non li de asserisco mai! */
+			enable_mem <= 1'b0;			
+    		cpu_increment_pc <= 1'b0;
+    		cpu_set_pc_address <= 1'b0;
+			cpu_load_instruction <= 1'b0;
+			enable_alu <= 1'b0;
+			//store_return_address <= 1'b0;
+			store_rf <= 1'b0;
+			case (state)
+			FETCH : begin
+				if (!mem_busy && !mem_done) begin
+					enable_mem <= 1'b1;									// Sono in FETCH e memoria OK: dico a cpu di abilitare r/w da memoria per leggere l'istruzione corrente
+					mem_read_or_write <= 1'b1;							// Devo fare una FETCH, quindi metto 1 per dire alla CPU che la prossima operazione è una lettura
+					mem_operation_about_data_or_instruction <= 1'b0;	// Devo fare una FETCH, quindi metto 0 per dire alla CPU che la prossima operazione riguarda una istruzione (il prossimo segnale asserito renderà inutile questo e il precedente per la logica di controllo di memoria, che potrebbe cambiare e quindi mi tutelo)
+					mem_transfer_width <= 4'hd;							// Devo fare una FETCH, quindi dico alla CPU che la prossima transazione ha ampiezza 13 byte, pari a quella di una istruzione
+					// Sono ancora in FETCH, quindi cpu_pc_address_value rimane al valore precedente
+					state <= FETCH_WAIT;
+				end
+			end
+			FETCH_WAIT : begin
+				if (mem_done) begin
+					if (mem_err) begin
+						state <= FETCH; // TODO : Per ora torno in FETCH, ma è un errore bruttino se succede a runtime e non esco mai da sta situazione
+					end
+					else begin
+						cpu_load_instruction <= 1'b1;
+						state <= DECODE;
+					end
+				end
+			end
+			DECODE: begin
+				state <= EXECUTE; // Vado in execute perchè già asserire cpu_load_instruction nel fronte precedente fa aggiornare registro instruction fetched alla CPU in questo fronte di clock, e quindi lavora il decoder istantaneo. 
+			end
+			EXECUTE: begin
+				case (opcode)
+				_NOP, _LIM, _JMP: begin
+					state <= WR_BACK;
+				end
+				_SUM : begin
+					enable_alu <= 1'b1;
+					alu_operand_1_index_in_instr <= 2'h1;
+					alu_operand_2_index_in_instr <= 2'h2;
+					state <= ALU_WAIT;
+				end
+				endcase
+			end
+			ALU_WAIT: begin
+				state <= WR_BACK;
+			end
+			WR_BACK: begin
+				state <= FETCH;
+				case (opcode)
+				_NOP : begin
+					cpu_increment_pc <= 1'b1;
+				end
+				_JMP : begin
+					cpu_set_pc_address <= 1'b1;
+					cpu_pc_address_value <= op1_All;
+				end
+				_LIM : begin
+					cpu_increment_pc <= 1'b1;
+					store_rf <= 1'b1;
+					store_rf_register <= op1_All[5:0];
+					store_rf_value <= op2_All;
+				end
+				_SUM : begin
+					cpu_increment_pc <= 1'b1;
+					store_rf <= 1'b1;
+					store_rf_register <= op1_All[5:0];
+					store_rf_value <= last_alu_result;
+				end
+				endcase
+			end
+			endcase
+		end
+	end
+endmodule
+
+module emcu_cpu(
+    input logic clk,
+    input logic rst,
+
+    output logic mem_req,
+    output logic mem_write,
+    output logic [31:0] mem_addr,
+    output logic [7:0] mem_wdata,
+
+    input logic [7:0] mem_rdata,
+    input logic mem_ready,
+    input logic mem_error
+);
+/** CPU internal registers **/
+	logic [103:0] instruction_register;
+	logic [31:0] program_counter;
+	logic [31:0] jump_destination;
+	logic [7:0]  opcode;
+	logic [31:0] op1_All;
+	logic [31:0] op2_All;
+	logic [31:0] op3_All;
+
+	logic [5:0] rf_write_addr;
+	logic [31:0] rf_write_data;
+	logic [5:0] rf_read_addr_1;
+	logic [5:0] rf_read_addr_2;
+	logic [31:0] rf_read_data_1;
+	logic [31:0] rf_read_data_2;
+
+	logic signed [31:0] alu_result;
+	logic [3:0] alu_error;
+
+	logic [3:0] mem_transfer_width;
+	logic [31:0] mem_address_to_access;
+	logic [31:0] mem_data_to_write;
+	logic [103:0] mem_data_read;
+
+	logic [1:0] alu_operand_1_index_in_instr;
+	logic [1:0] alu_operand_2_index_in_instr;
+
+/** CPU Wires to program counter **/
+	logic increment_pc;
+	logic load_address_pc;
+/** CPU Wires to register_file **/
+	logic rf_write_enable;
+/** CPU Wires to ALU **/
+	logic alu_enable;
+/** CPU Wires to memory interface **/
+	logic mem_enable;
+	logic mem_busy;
+	logic mem_done;
+	logic mem_internal_error;
+	logic mem_read_or_write;
+	logic mem_operation_about_data_or_instruction;
+/** CPU Wires to control **/
+	logic load_instruction_commanded_by_control;
+
+
+	emcu_pc pc(.clk(clk), .rst(rst), .increment(increment_pc), .load(load_address_pc), .address(jump_destination), .pc(program_counter));
+
+	emcu_instr_dec instr_dec(.instruction(instruction_register), .opcode(opcode), .op1_All(op1_All), .op2_All(op2_All), .op3_All(op3_All));
+	emcu_rf register_file(.clk(clk), .rst(rst), .wr_en(rf_write_enable),
+						  .wr_addr(rf_write_addr), .wr_data(rf_write_data),
+						  .rd_addr_1(rf_read_addr_1), .rd_addr_2(rf_read_addr_2),
+						  .rd_data_1(rf_read_data_1), .rd_data_2(rf_read_data_2));
+
+	emcu_alu alu(.clk(clk), .rst(rst), .en(alu_enable), .operation(opcode),
+				  .operand_1(rf_read_data_1), .operand_2(rf_read_data_2),
+				  .result(alu_result), .err_invalid_op(alu_error[0]), .err_zero_div(alu_error[1]), .err_overflow(alu_error[2]), .err_underflow(alu_error[3]));
+
+
+	emcu_memory mem_interface(.clk(clk), .rst(rst), .en(mem_enable), .d_or_i(mem_operation_about_data_or_instruction), .read_or_write(mem_read_or_write),
+							   .transfer_width(mem_transfer_width), .program_counter(program_counter), .data_address(mem_address_to_access),
+								.data_to_mem(mem_data_to_write), .data_from_mem(mem_data_read), .busy(mem_busy), .done(mem_done), .err(mem_internal_error),
+							   /** Connecting mem_interface to external provider **/
+							   .mem_rdata(mem_rdata), .mem_ready(mem_ready), .mem_error(mem_error),
+							   .mem_req(mem_req), .mem_write(mem_write), .mem_addr(mem_addr), .mem_wdata(mem_wdata));
+
+	emcu_cpu_control cpu_controller(.clk(clk), .rst(rst), .mem_busy(mem_busy), .mem_done(mem_done),
+									.mem_err(mem_internal_error), .opcode(opcode), .op1_All(op1_All), .op2_All(op2_All), .op3_All(op3_All), .last_alu_result(alu_result), .enable_mem(mem_enable),
+									.mem_read_or_write(mem_read_or_write), .mem_operation_about_data_or_instruction(mem_operation_about_data_or_instruction),
+									.mem_transfer_width(mem_transfer_width), .cpu_increment_pc(increment_pc), .cpu_set_pc_address(load_address_pc), .cpu_pc_address_value(jump_destination),
+									.enable_alu(alu_enable), .alu_operand_1_index_in_instr(alu_operand_1_index_in_instr), .alu_operand_2_index_in_instr(alu_operand_2_index_in_instr),
+									.cpu_load_instruction(load_instruction_commanded_by_control),
+									.store_rf(rf_write_enable),
+									.store_rf_register(rf_write_addr),
+									.store_rf_value(rf_write_data));
+	
+	always_ff @(posedge clk or posedge rst) begin
+    if (rst)
+        instruction_register <= 104'b0;
+    else if (load_instruction_commanded_by_control)
+        instruction_register <= mem_data_read;
+	end
+
+	always_comb begin
+		mem_address_to_access = 32'b0; // Per ora è a 0 tanto sono implementate solo NOP JUMP SUM e LIM, e nel caso di una d_or_i 0 mem_interface non legge data_address ma program_counter
+		mem_data_to_write = 32'b0; // Come sopra, in piu queste istruzioni non prevedono minimamente scrittura in memoria
+
+		case (alu_operand_1_index_in_instr)
+			2'h0: rf_read_addr_1 = op1_All[5:0];
+			2'h1: rf_read_addr_1 = op2_All[5:0];
+			2'h2: rf_read_addr_1 = op3_All[5:0];
+			default: rf_read_addr_1 = 6'd0;
+		endcase
+
+		case (alu_operand_2_index_in_instr)
+			2'h0: rf_read_addr_2 = op1_All[5:0];
+			2'h1: rf_read_addr_2 = op2_All[5:0];
+			2'h2: rf_read_addr_2 = op3_All[5:0];
+			default: rf_read_addr_2 = 6'd0;
+	endcase
+	end
+endmodule
+	
