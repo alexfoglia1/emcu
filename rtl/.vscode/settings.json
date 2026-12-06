@@ -1,5 +1,5 @@
 {
-    "verilog.lint.slang.args": "--error-limit 200 -y C:/Users/alex1/git/emcu/rtl -f tb/deps.f",
+    "verilog.lint.slang.args": "--error-limit 200 -y C:/Users/alex1/git/emcu/rtl -f C:/Users/alex1/git/emcu/rtl/tb/deps.f",
     "verilog.lint.slang.runAtFileLocation": false,
     "verilog.moduleGlobs": [
         "**/*.sv",

@@ -60,5 +60,4 @@ initial begin
     $display("UART TEST END");
     $finish;
 end
-
 endmodule
