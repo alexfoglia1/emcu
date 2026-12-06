@@ -158,13 +158,13 @@ set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to to_display[3][6]
 set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to to_display[3][7]
 
 set_location_assignment PIN_C10 -to rst
-set_location_assignment PIN_B8 -to clk
+set_location_assignment PIN_V10 -to clk
 
 set_global_assignment -name EDA_TEST_BENCH_NAME emcu_cpu_tb -section_id eda_simulation
 set_global_assignment -name EDA_DESIGN_INSTANCE_NAME NA -section_id emcu_cpu_tb
 set_global_assignment -name EDA_TEST_BENCH_MODULE_NAME emcu_cpu_tb -section_id emcu_cpu_tb
 set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to rst
-set_instance_assignment -name IO_STANDARD "3.3 V SCHMITT TRIGGER" -to clk
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to clk
 set_global_assignment -name SYSTEMVERILOG_FILE emcu_soc.sv
 set_global_assignment -name SYSTEMVERILOG_FILE emcu_mem_ctrl_ext.sv
 set_global_assignment -name SYSTEMVERILOG_FILE emcu_isa_pkg.sv
