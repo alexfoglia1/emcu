@@ -121,11 +121,6 @@ set_location_assignment PIN_E17 -to to_display[3][6]
 set_location_assignment PIN_D22 -to to_display[3][7]
 
 # Electrical standard
-set_global_assignment -name SYSTEMVERILOG_FILE emcu_soc.sv
-set_global_assignment -name SYSTEMVERILOG_FILE emcu_mem_ctrl_ext.sv
-set_global_assignment -name SYSTEMVERILOG_FILE emcu_isa_pkg.sv
-set_global_assignment -name SYSTEMVERILOG_FILE emcu_cpu.sv
-set_global_assignment -name SYSTEMVERILOG_FILE emcu_cpu_tb.sv
 set_global_assignment -name PARTITION_NETLIST_TYPE SOURCE -section_id Top
 set_global_assignment -name PARTITION_FITTER_PRESERVATION_LEVEL PLACEMENT_AND_ROUTING -section_id Top
 set_global_assignment -name PARTITION_COLOR 16764057 -section_id Top
@@ -168,8 +163,13 @@ set_location_assignment PIN_B8 -to clk
 set_global_assignment -name EDA_TEST_BENCH_NAME emcu_cpu_tb -section_id eda_simulation
 set_global_assignment -name EDA_DESIGN_INSTANCE_NAME NA -section_id emcu_cpu_tb
 set_global_assignment -name EDA_TEST_BENCH_MODULE_NAME emcu_cpu_tb -section_id emcu_cpu_tb
-set_global_assignment -name EDA_TEST_BENCH_FILE emcu_isa_pkg.sv -section_id emcu_cpu_tb
-set_global_assignment -name EDA_TEST_BENCH_FILE emcu_cpu_tb.sv -section_id emcu_cpu_tb
 set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to rst
 set_instance_assignment -name IO_STANDARD "3.3 V SCHMITT TRIGGER" -to clk
+set_global_assignment -name SYSTEMVERILOG_FILE emcu_soc.sv
+set_global_assignment -name SYSTEMVERILOG_FILE emcu_mem_ctrl_ext.sv
+set_global_assignment -name SYSTEMVERILOG_FILE emcu_isa_pkg.sv
+set_global_assignment -name SYSTEMVERILOG_FILE emcu_cpu.sv
+set_global_assignment -name EDA_TEST_BENCH_FILE emcu_isa_pkg.sv -section_id emcu_cpu_tb
+set_global_assignment -name EDA_TEST_BENCH_FILE tb/emcu_tb_pkg.sv -section_id emcu_cpu_tb
+set_global_assignment -name EDA_TEST_BENCH_FILE tb/tests/emcu_cpu_tb.sv -section_id emcu_cpu_tb
 set_instance_assignment -name PARTITION_HIERARCHY root_partition -to | -section_id Top
