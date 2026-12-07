@@ -5,7 +5,7 @@ module emcu_soc(
     //input logic mem_rst, TODO clock domain crossing
     input wire clk,
     input wire rst,
-    
+
     output wire uart_txd,
     output logic [7:0] to_display[4]
 );
@@ -18,8 +18,12 @@ module emcu_soc(
     logic mem_ready;
     logic mem_error;
 
+    logic rst_to_cpu;
+    logic rst_to_mem;
+
+
     emcu_cpu cpu(.clk(clk),
-                 .rst(rst),
+                 .rst(rst_to_cpu),
                  .mem_req(mem_req),
                  .mem_write(mem_write),
                  .mem_addr(mem_addr),
@@ -31,7 +35,7 @@ module emcu_soc(
     );
 
     emcu_mem_ctrl_ext mem_ctrl(.mem_clk(clk),
-                               .mem_rst(rst),
+                               .mem_rst(rst_to_mem),
                                .mem_req(mem_req),
                                .mem_write(mem_write),
                                .mem_addr(mem_addr),
@@ -40,5 +44,10 @@ module emcu_soc(
                                .mem_ready(mem_ready),
                                .mem_error(mem_error),
                                .uart_txd(uart_txd));
+
+    always_ff @(posedge clk) begin
+        rst_to_cpu <= rst;
+        rst_to_mem <= rst;
+    end
 
 endmodule
