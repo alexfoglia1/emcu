@@ -99,9 +99,12 @@ endmodule
 module emcu_alu(input wire clk,
 				input wire rst,
 				input wire en,
-				input logic[7:0] operation,
-				input logic signed[31:0] operand_1,
-				input logic signed[31:0] operand_2,
+				input logic[7:0] operation_instr,
+				input logic signed[31:0] operand_1_rf,
+				input logic signed[31:0] operand_2_rf,
+
+				output logic busy,
+				output logic done,
 				output logic signed[31:0] result,
 				output logic err_invalid_op,
 				output logic err_zero_div,
@@ -109,60 +112,196 @@ module emcu_alu(input wire clk,
 				output logic err_underflow);
 import emcu_isa_pkg::*;
 
-	logic signed[63:0] temp_res;
-	logic temp_invalid_op;
-	logic temp_zero_div;
-	logic temp_overflow;
-	logic temp_underflow;
-	always_comb begin
-		temp_res = result;
-    	temp_invalid_op = 1'b0;
-    	temp_zero_div = 1'b0;
-		case (operation)
-		_SUM : begin temp_res = operand_1 + operand_2; temp_invalid_op = 1'h0; end
-		_SUB : begin temp_res = operand_1 - operand_2; temp_invalid_op = 1'h0; end
-		_MUL : begin temp_res = operand_1 * operand_2; temp_invalid_op = 1'h0; end
-		_DIV : begin
-		if (operand_2 == 0) begin
-			temp_res = result;
-			temp_zero_div = 1'h1;
-			end
-			else begin
-				temp_res = operand_1 / operand_2; temp_invalid_op = 1'h0; end
-			end
-		_AND : begin temp_res = operand_1 & operand_2; temp_invalid_op = 1'h0; end
-		_ORR : begin temp_res = operand_1 | operand_2; temp_invalid_op = 1'h0; end
-		_XOR : begin temp_res = operand_1 ^ operand_2; temp_invalid_op = 1'h0; end
-		_NOR : begin temp_res = ~(operand_1 | operand_2); temp_invalid_op = 1'h0; end
-		_NND : begin temp_res = ~(operand_1 & operand_2); temp_invalid_op = 1'h0; end
-		_NOT : begin temp_res = ~(operand_1); temp_invalid_op = 1'h0; end
-		_JEQ : temp_res = (operand_1 == operand_2);
-		_JGT : temp_res = ($unsigned(operand_1) > $unsigned(operand_2));
-		_JLT : temp_res = ($unsigned(operand_1) < $unsigned(operand_2));
-		_JNE : temp_res = (operand_1 != operand_2);
-		default: temp_invalid_op = 1'h1;
-		endcase
-		temp_overflow  = (temp_res > 64'sd2147483647);
-		temp_underflow = (temp_res < -64'sd2147483648);
-	end
+	typedef enum logic[1:0] {
+    OPER_ACQUIRE, //2'b00 /** Aggiunto per slack in datapath tra register file e uscita alu **/
+	COMPUTING,	  //2'b01
+    DIVIDING,	  //2'b10
+	CHECK		  //2'b11
+	} alu_state_t;
 
-	always_ff @(posedge clk or posedge rst)
-	begin
+	alu_state_t state;
+	logic signed[63:0] temp_res;
+
+	logic [31:0] divided;
+	logic [31:0] divisor;
+	logic signed [31:0] quotient;
+	logic neg_div;
+
+	/** Mi salvo gli operandi in 64 flip flop in OPER_ACQUIRE almeno l'usicta del register file smette di essere propagata attraverso la ALU **/
+	logic signed[31:0] operand_1; 
+	logic signed[31:0] operand_2;
+	/** Mi salvo anche in 8 flip flop l'opcode in OPER_ACQUIRE **/
+	logic [7:0] operation;
+
+	always_ff @ (posedge clk or posedge rst) begin
 		if (rst) begin
-			result <= 32'b0;
-			err_invalid_op <= 0;
-			err_overflow <= 0;
-			err_underflow <= 0;
-			err_zero_div <= 0;
+			busy <= 1'b0;
+			result <= 32'h0;
+			done <= 1'b0;			
+			err_invalid_op <= 1'b0;
+			err_zero_div <= 1'b0;
+			err_overflow <= 1'b0;
+			err_underflow <= 1'b0;
+
+			divided <= 32'h0;
+			divisor <= 32'h0;
+			quotient <= 32'h0;
+			neg_div <= 1'b0;
+			state <= OPER_ACQUIRE;
 		end
 		else begin
-			if (en) begin
-				err_invalid_op <= temp_invalid_op;
-				err_overflow <= temp_overflow;
-				err_underflow <= temp_underflow;
-				err_zero_div <= temp_zero_div;
-				result <= temp_res[31:0];
+			busy <= 1'b0;
+			done <= 1'b0;
+			err_invalid_op <= 1'b0;
+			err_zero_div <= 1'b0;
+			err_overflow <= 1'b0;
+			err_underflow <= 1'b0;
+
+			state <= OPER_ACQUIRE;
+			
+			case (state)
+			OPER_ACQUIRE : begin
+				if (en) begin /** OPERAND_ACQUIRE è condizionata da enable, dopodichè la ALU va avanti per la sua strada **/
+					operand_1 <= operand_1_rf;
+					operand_2 <= operand_2_rf;
+					operation <= operation_instr;
+
+					busy <= 1'b1;
+					state <= COMPUTING;
+				end
 			end
+			COMPUTING : begin		
+				case (operation)
+				_SUM : begin
+					busy <= 1'b1;
+					temp_res <= operand_1 + operand_2;
+					state <= CHECK;
+				end
+				_SUB : begin
+					busy <= 1'b1;
+					temp_res <= operand_1 - operand_2;
+					state <= CHECK;
+				end
+				_MUL : begin
+					busy <= 1'b1;
+					temp_res <= operand_1 * operand_2;
+					state <= CHECK;
+				end
+				_DIV : begin
+					if (operand_1 == operand_2 && operand_2 != 32'sh0) begin
+						busy <= 1'b1;
+						temp_res <= 64'sh1;
+						state <= CHECK;	
+					end
+					else begin
+						quotient <= 32'h0;
+						divided <= (operand_1 < 0) ? -operand_1 : operand_1;
+						divisor <= (operand_2 < 0) ? -operand_2 : operand_2;
+
+						neg_div <= operand_1[31] ^ operand_2[31];
+						busy <= 1'b1;
+						state <= DIVIDING;
+						end
+				end
+				_AND : begin
+					busy <= 1'b1;
+					temp_res <= operand_1 & operand_2;
+					state <= CHECK;
+				end
+				_ORR : begin
+					busy <= 1'b1;
+					temp_res <= operand_1 | operand_2;
+					state <= CHECK;
+				end
+				_XOR : begin
+					busy <= 1'b1;
+					temp_res <= operand_1 ^ operand_2;
+					state <= CHECK;
+				end
+				_NOR : begin
+					busy <= 1'b1;
+					temp_res <= ~(operand_1 | operand_2);
+					state <= CHECK;
+				end
+				_NND : begin
+					busy <= 1'b1;
+					temp_res <= ~(operand_1 & operand_2);
+					state <= CHECK;
+				end
+				_NOT : begin
+					busy <= 1'b1;
+					temp_res <= ~(operand_1);
+					state <= CHECK;
+				end
+				_JEQ : begin
+					busy <= 1'b1;
+					temp_res <= (operand_1 == operand_2);
+					state <= CHECK;
+				end
+				_JGT : begin
+					busy <= 1'b1;
+					temp_res <= ($unsigned(operand_1) > $unsigned(operand_2));
+					state <= CHECK;
+				end
+				_JLT : begin
+					busy <= 1'b1;
+					temp_res <= ($unsigned(operand_1) < $unsigned(operand_2));
+					state <= CHECK;
+				end
+				_JNE : begin
+					busy <= 1'b1;
+					temp_res <= (operand_1 != operand_2);
+					state <= CHECK;
+				end
+				default : begin
+					state <= OPER_ACQUIRE;
+					err_invalid_op <= 1'b1;
+					done <= 1'b1;
+				end
+				endcase				
+			end
+			DIVIDING: begin
+				if (divisor == 32'b0) begin
+					state <= OPER_ACQUIRE;
+					err_zero_div <= 1'b1;
+					done <= 1'b1;
+				end
+				else if (divisor == 32'b1) begin
+					busy <= 1'b1;
+					if (neg_div) begin
+						temp_res <= -divided;
+					end
+					else begin
+						temp_res <= divided;
+					end
+					state <= CHECK;
+				end
+				else begin
+					busy <= 1'b1;
+					if (divided >= divisor) begin /** Divisor deve essere > 0, se divided == 0 allora va subito nell'else e quotient vale correttamente 0 **/
+						state <= DIVIDING;
+						divided <= divided - divisor;
+						quotient <= quotient + 32'h1;
+					end
+					else begin
+						state <= CHECK;
+						if (neg_div) begin
+							temp_res <= -quotient;
+						end
+						else begin
+							temp_res <= quotient;
+						end
+					end
+				end
+			end
+			CHECK: begin
+				err_overflow <= (temp_res > 64'sd2147483647);
+				err_underflow <= (temp_res < -64'sd2147483648);
+				result <= temp_res[31:0];
+				done <= 1'b1;
+				state <= OPER_ACQUIRE;
+			end
+			endcase
 		end
 	end
 endmodule
@@ -212,14 +351,14 @@ module emcu_memory(
     WRITE,		//2'b01
 	READ,		//2'b10
     COMPLETE 	//2'b11
-	} state_t;
+	} mem_state_t;
 
 	logic [3:0] byte_transfer_index; // posso trasferire contemporaneamente max 13 byte, quindi 4 bit son sufficienti (log2(13) = 3.7)
 	logic [3:0] n_bytes_to_transfer; // come sopra posso trasferire max 13 byte mi bastano 4 bit
 	logic [31:0] current_address; // indirizzo verso cui scrivo o da cui sto leggendo
 	logic [31:0] write_buffer; // Buffer per ricordarmi cosa dovevo scrivere in memoria
 
-	state_t state; // Stato FSM
+	mem_state_t state; // Stato FSM
 	logic [31:0] cpu_mem_addr; // Vero indirizzo di destinazione
 	assign cpu_mem_addr = (d_or_i) ? data_address : program_counter;
 
@@ -348,6 +487,8 @@ module emcu_cpu_control(input logic clk,										// Clock da esterno
 						input logic[31:0] op2_All,								// La CPU mi ha detto qual è il valore dell'operando 2 fetchato
 						input logic[31:0] op3_All,								// La CPU mi ha detto qual è il valore dell'operando 3 fetchato
 						
+						input logic alu_busy,									// La CPU mi ha detto se la ALU deve completare la sua operazione
+						input logic alu_done,									// La CPU mi ha detto se la ALU ha completato la sua operazione
 						input logic[31:0] last_alu_result,						// La CPU mi ha detto cosa ha restituito la ALU
 						input logic[31:0] recv_from_mem,						// La CPU mi ha detto cosa ha letto dalla memoria
 						
@@ -445,21 +586,34 @@ module emcu_cpu_control(input logic clk,										// Clock da esterno
 			end
 			EXECUTE: begin
 				case (opcode)
-				_NOP, _LIM, _JMP, _SBY, _LBY, _SWD, _LWD, _SLN, _LLN: begin
+				_NOP, _LIM, _JMP: begin
 					state <= WR_BACK;
 				end
+				_SBY, _LBY, _SWD, _LWD, _SLN, _LLN: begin
+					if (mem_busy) begin
+						state <= EXECUTE;
+					end
+					else begin
+						state <= WR_BACK;
+					end
+				end
 				_SUM, _SUB, _MUL, _DIV : begin
-					enable_alu <= 1'b1;
-					alu_operand_1_index_in_instr <= 2'h1;
-					alu_operand_2_index_in_instr <= 2'h2;
-					state <= ALU_WAIT;
+					if (alu_busy) begin
+						state <= EXECUTE;
+					end
+					else begin
+						enable_alu <= 1'b1;
+						alu_operand_1_index_in_instr <= 2'h1;
+						alu_operand_2_index_in_instr <= 2'h2;
+						state <= ALU_WAIT;
+					end
 				end
 				default : state <= WR_BACK; //TODO : segnalare errore per REGERR, per ora vado in WR_BACK che tornerà in FETCH incrementando PC, in forza del default nel suo case(opcode)
 				endcase
 			end
 			ALU_WAIT: begin
-				// TODO : ALU sequenziale, attendere alu_ready prima di passare in WR_BACK
-				state <= WR_BACK;
+				if (alu_done)
+					state <= WR_BACK;
 			end
 			WR_BACK: begin
 				state <= FETCH;
@@ -625,6 +779,8 @@ module emcu_cpu(
 	logic rf_write_enable;
 /** CPU Wires to ALU **/
 	logic alu_enable;
+	logic alu_busy;
+	logic alu_done;
 /** CPU Wires to memory interface **/
 	logic mem_enable;
 	logic mem_busy;
@@ -644,9 +800,11 @@ module emcu_cpu(
 						  .rd_addr_1(rf_read_addr_1), .rd_addr_2(rf_read_addr_2),
 						  .rd_data_1(rf_read_data_1), .rd_data_2(rf_read_data_2));
 
-	emcu_alu alu(.clk(clk), .rst(rst), .en(alu_enable), .operation(opcode),
-				  .operand_1(rf_read_data_1), .operand_2(rf_read_data_2),
-				  .result(alu_result), .err_invalid_op(alu_error[0]), .err_zero_div(alu_error[1]), .err_overflow(alu_error[2]), .err_underflow(alu_error[3]));
+	emcu_alu alu(.clk(clk), .rst(rst), .en(alu_enable), .operation_instr(opcode),
+				  .operand_1_rf(rf_read_data_1), .operand_2_rf(rf_read_data_2),
+				  .result(alu_result), .err_invalid_op(alu_error[0]),
+				  .busy(alu_busy), .done(alu_done),
+				  .err_zero_div(alu_error[1]), .err_overflow(alu_error[2]), .err_underflow(alu_error[3]));
 
 
 	emcu_memory mem_interface(.clk(clk), .rst(rst), .en(mem_enable), .d_or_i(mem_operation_about_data_or_instruction), .read_or_write(mem_read_or_write),
@@ -658,7 +816,7 @@ module emcu_cpu(
 
 	emcu_cpu_control cpu_controller(.clk(clk), .rst(rst), .mem_busy(mem_busy), .mem_done(mem_done),
 									.mem_err(mem_internal_error), .opcode(opcode), .op1_All(op1_All), .op2_All(op2_All), .op3_All(op3_All),
-									.last_alu_result(alu_result), .enable_mem(mem_enable), .recv_from_mem(mem_data_read[31:0]),
+									.alu_busy(alu_busy), .alu_done(alu_done), .last_alu_result(alu_result), .enable_mem(mem_enable), .recv_from_mem(mem_data_read[31:0]),
 									.mem_read_or_write(mem_read_or_write), .mem_operation_about_data_or_instruction(mem_operation_about_data_or_instruction),
 									.mem_transfer_width(mem_transfer_width), .mem_transfer_addr_rf_register(rf_read_addr_1_ff), .mem_transfer_val_rf_register(rf_read_addr_2_ff),
 									.cpu_increment_pc(increment_pc), .cpu_set_pc_address(load_address_pc), .cpu_pc_address_value(jump_destination),
