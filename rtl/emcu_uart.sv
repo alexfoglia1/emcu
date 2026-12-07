@@ -17,7 +17,7 @@ logic [8:0] fifo_count;
 logic[1:0] cmd_status;
 
 assign cmd_status = {wr_en, rd_en};
-assign fifo_empty = (fifo_count == 9'd0);
+assign fifo_empty = (fifo_count == 9'h0);
 
 always_ff @(posedge clk or posedge rst) begin
     if (rst) begin
@@ -32,9 +32,11 @@ always_ff @(posedge clk or posedge rst) begin
         fifo_full <= 1'b0;
         case (cmd_status)
         2'b01, 2'b11 : begin /** wr = 0, rd = 1  E wr = 1, rd = 1 (read ha la precedenza) **/
-            rd_data <= m_fifo[fifo_rd_index];
-            fifo_rd_index <= fifo_rd_index + 8'h1;
-            fifo_count <= fifo_count - 9'h1;
+            if (!fifo_empty) begin
+                rd_data <= m_fifo[fifo_rd_index];
+                fifo_rd_index <= fifo_rd_index + 8'h1;
+                fifo_count <= fifo_count - 9'h1;
+            end
         end
         2'b10 : begin /** wr = 1, rd = 0 **/
             if (fifo_count == 32'h100) begin

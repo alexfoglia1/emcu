@@ -5,6 +5,7 @@ module emcu_soc(
     //input logic mem_rst, TODO clock domain crossing
     input wire clk,
     input wire rst,
+    output wire rst_debug,
 
     output wire uart_txd,
     output logic [7:0] to_display[4]
@@ -21,6 +22,7 @@ module emcu_soc(
     logic rst_to_cpu;
     logic rst_to_mem;
 
+    assign rst_debug = rst;
 
     emcu_cpu cpu(.clk(clk),
                  .rst(rst_to_cpu),
