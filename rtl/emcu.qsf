@@ -61,7 +61,7 @@ set_global_assignment -name POWER_BOARD_THERMAL_MODEL "NONE (CONSERVATIVE)"
 set_global_assignment -name TIMING_ANALYZER_MULTICORNER_ANALYSIS ON
 set_global_assignment -name NUM_PARALLEL_PROCESSORS ALL
 set_global_assignment -name EDA_TEST_BENCH_ENABLE_STATUS TEST_BENCH_MODE -section_id eda_simulation
-set_global_assignment -name EDA_NATIVELINK_SIMULATION_TEST_BENCH emcu_uart_tb -section_id eda_simulation
+set_global_assignment -name EDA_NATIVELINK_SIMULATION_TEST_BENCH emcu_soc_tb -section_id eda_simulation
 set_global_assignment -name EDA_DESIGN_ENTRY_SYNTHESIS_TOOL "<None>"
 set_global_assignment -name EDA_RUN_TOOL_AUTOMATICALLY OFF -section_id eda_design_synthesis
 set_global_assignment -name EDA_INPUT_DATA_FORMAT VQM -section_id eda_design_synthesis
@@ -158,7 +158,7 @@ set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to to_display[3][6]
 set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to to_display[3][7]
 
 set_location_assignment PIN_C10 -to rst
-set_location_assignment PIN_V10 -to clk
+set_location_assignment PIN_P11 -to clk
 
 set_global_assignment -name EDA_TEST_BENCH_NAME emcu_cpu_tb -section_id eda_simulation
 set_global_assignment -name EDA_DESIGN_INSTANCE_NAME NA -section_id emcu_cpu_tb
@@ -173,10 +173,23 @@ set_global_assignment -name SYSTEMVERILOG_FILE emcu_cpu.sv
 set_global_assignment -name SYSTEMVERILOG_FILE emcu_mem_ctrl_ext.sv
 set_global_assignment -name SYSTEMVERILOG_FILE emcu_uart.sv
 set_global_assignment -name SYSTEMVERILOG_FILE emcu_soc.sv
+set_location_assignment PIN_V10 -to uart_txd
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to uart_txd
+set_global_assignment -name FITTER_EFFORT "FAST FIT"
+set_global_assignment -name ROUTER_TIMING_OPTIMIZATION_LEVEL MINIMUM
+set_global_assignment -name OPTIMIZE_TIMING OFF
+set_global_assignment -name FINAL_PLACEMENT_OPTIMIZATION NEVER
+set_global_assignment -name OPTIMIZE_FOR_METASTABILITY OFF
 set_global_assignment -name EDA_TEST_BENCH_FILE emcu_isa_pkg.sv -section_id emcu_cpu_tb
 set_global_assignment -name EDA_TEST_BENCH_FILE tb/emcu_tb_pkg.sv -section_id emcu_cpu_tb
 set_global_assignment -name EDA_TEST_BENCH_FILE tb/tests/emcu_cpu_tb.sv -section_id emcu_cpu_tb
 set_global_assignment -name EDA_TEST_BENCH_FILE tb/emcu_tb_pkg.sv -section_id emcu_uart_tb
 set_global_assignment -name EDA_TEST_BENCH_FILE emcu_uart.sv -section_id emcu_uart_tb
 set_global_assignment -name EDA_TEST_BENCH_FILE tb/tests/emcu_uart_tb.sv -section_id emcu_uart_tb
+set_global_assignment -name EDA_TEST_BENCH_NAME emcu_soc_tb -section_id eda_simulation
+set_global_assignment -name EDA_DESIGN_INSTANCE_NAME NA -section_id emcu_soc_tb
+set_global_assignment -name EDA_TEST_BENCH_MODULE_NAME emcu_soc_tb -section_id emcu_soc_tb
+set_global_assignment -name EDA_TEST_BENCH_FILE emcu_isa_pkg.sv -section_id emcu_soc_tb
+set_global_assignment -name EDA_TEST_BENCH_FILE tb/emcu_tb_pkg.sv -section_id emcu_soc_tb
+set_global_assignment -name EDA_TEST_BENCH_FILE tb/tests/emcu_soc_tb.sv -section_id emcu_soc_tb
 set_instance_assignment -name PARTITION_HIERARCHY root_partition -to | -section_id Top

@@ -21,11 +21,11 @@ assign fifo_empty = (fifo_count == 9'd0);
 
 always_ff @(posedge clk or posedge rst) begin
     if (rst) begin
-        fifo_wr_index <= 32'h0;
-        fifo_rd_index <= 32'h0;
+        fifo_wr_index <= 8'h0;
+        fifo_rd_index <= 8'h0;
         fifo_count <= 9'h0;
 
-        rd_data <= 32'h0;
+        rd_data <= 8'h0;
         fifo_full <= 1'b0;
     end
     else begin
@@ -104,7 +104,7 @@ module emcu_uart(input wire clk,
                 uart_state <= TRANSMIT;
             end
             TRANSMIT : begin
-                /** Qua sto asumendo intanto txonly, poi clock 50 MHz e baud rate 115200 fisso (434 cicli per bit) **/
+                /** Qua sto assumendo intanto txonly, poi clock 50 MHz e baud rate 115200 fisso (434 cicli per bit) e 8N1 **/
                 case (cycle_count)
                     0  : txd <= 1'b1; // IDLE
                     1  : txd <= 1'b0; // START

@@ -354,6 +354,8 @@ module emcu_cpu_control(input logic clk,										// Clock da esterno
 						output logic mem_read_or_write,							// Dirà alla CPU se l'accesso in memoria è una lettura o una scrittura
 						output logic mem_operation_about_data_or_instruction, 	// Dirà alla CPU se l'operazione da fare in memoria riguarda dati o è il caricamento di una istruzione
 						output logic[3:0] mem_transfer_width,					// Dirà alla CPU quanti byte è larga la transazione di memoria
+						output logic[5:0] mem_transfer_addr_rf_register,		// Dirà alla CPU da quale registro prelevare l'indirizzo di destinazione della transazione in memoria 
+						output logic[5:0] mem_transfer_val_rf_register,			// Dirà alla CPU da quale registro prelevare il valore da trasferire in memoria 
 						output logic cpu_increment_pc,							// Dirà alla CPU se deve incrementare il program counter
 						output logic cpu_set_pc_address,						// Dirà alla CPU se deve caricare un indirizzo nel program counter
 						output logic[31:0]cpu_pc_address_value,					// Dirà alla CPU quale indirizzo caricare nel program counter
@@ -393,6 +395,8 @@ module emcu_cpu_control(input logic clk,										// Clock da esterno
 			cpu_increment_pc <= 1'b0;
 			cpu_set_pc_address <= 1'b0;
 			mem_transfer_width <= 4'h0;
+			mem_transfer_addr_rf_register <= 6'h0;
+			mem_transfer_val_rf_register <= 6'h0;
 			cpu_pc_address_value <= 32'h0;
 			cpu_load_instruction <= 1'b0;
 			enable_alu <= 1'b0;
@@ -402,7 +406,7 @@ module emcu_cpu_control(input logic clk,										// Clock da esterno
 			store_rf <= 1'b0;
 			store_rf_register <= 5'h0;
 			store_rf_value <= 32'b0;
-
+			
 			state <= FETCH;
 		end
 		else begin
@@ -450,6 +454,9 @@ module emcu_cpu_control(input logic clk,										// Clock da esterno
 					alu_operand_2_index_in_instr <= 2'h2;
 					state <= ALU_WAIT;
 				end
+				_SBY : begin
+					state <= WR_BACK;
+				end
 				endcase
 			end
 			ALU_WAIT: begin
@@ -483,8 +490,22 @@ module emcu_cpu_control(input logic clk,										// Clock da esterno
 					store_rf_register <= op1_All[5:0];
 					store_rf_value <= last_alu_result;
 				end
+				_SBY : begin
+					cpu_increment_pc <= 1'b1;
+					enable_mem <= 1'b1;
+					mem_operation_about_data_or_instruction <= 1'b1;
+					mem_transfer_width <= 4'h1;
+					mem_read_or_write <= 1'b0;
+
+					mem_transfer_addr_rf_register <= op1_All[5:0];
+					mem_transfer_val_rf_register <= op2_All[5:0];
+					state <= WR_BACK_WAIT;
+				end
 				endcase
 			end
+			WR_BACK_WAIT:
+				/** Non deasserisco enable_mem, non serve. viene comunque fatto in questo fronte, scritto prima del case **/
+				state <= FETCH;
 			endcase
 		end
 	end
@@ -521,6 +542,8 @@ module emcu_cpu(
 	logic [5:0] rf_read_addr_2;
 	logic [31:0] rf_read_data_1;
 	logic [31:0] rf_read_data_2;
+	logic [5:0] rf_read_addr_1_ff;
+	logic [5:0] rf_read_addr_2_ff;
 
 	logic signed [31:0] alu_result;
 	logic [3:0] alu_error;
@@ -574,7 +597,8 @@ module emcu_cpu(
 	emcu_cpu_control cpu_controller(.clk(clk), .rst(rst), .mem_busy(mem_busy), .mem_done(mem_done),
 									.mem_err(mem_internal_error), .opcode(opcode), .op1_All(op1_All), .op2_All(op2_All), .op3_All(op3_All), .last_alu_result(alu_result), .enable_mem(mem_enable),
 									.mem_read_or_write(mem_read_or_write), .mem_operation_about_data_or_instruction(mem_operation_about_data_or_instruction),
-									.mem_transfer_width(mem_transfer_width), .cpu_increment_pc(increment_pc), .cpu_set_pc_address(load_address_pc), .cpu_pc_address_value(jump_destination),
+									.mem_transfer_width(mem_transfer_width), .mem_transfer_addr_rf_register(rf_read_addr_1_ff), .mem_transfer_val_rf_register(rf_read_addr_2_ff),
+									.cpu_increment_pc(increment_pc), .cpu_set_pc_address(load_address_pc), .cpu_pc_address_value(jump_destination),
 									.enable_alu(alu_enable), .alu_operand_1_index_in_instr(alu_operand_1_index_in_instr), .alu_operand_2_index_in_instr(alu_operand_2_index_in_instr),
 									.cpu_load_instruction(load_instruction_commanded_by_control),
 									.store_rf(rf_write_enable),
@@ -604,21 +628,29 @@ module emcu_cpu(
 	end
 
 	always_comb begin
-		mem_address_to_access = 32'b0; // Per ora è a 0 tanto sono implementate solo NOP JUMP SUM e LIM, e nel caso di una d_or_i 0 mem_interface non legge data_address ma program_counter
-		mem_data_to_write = 32'b0; // Come sopra, in piu queste istruzioni non prevedono minimamente scrittura in memoria
-		case (alu_operand_1_index_in_instr)
-			2'h0: rf_read_addr_1 = op1_All[5:0];
-			2'h1: rf_read_addr_1 = op2_All[5:0];
-			2'h2: rf_read_addr_1 = op3_All[5:0];
-			default: rf_read_addr_1 = 6'd0;
-		endcase
+		if (mem_enable == 1'b0) begin
+			mem_address_to_access = 32'b0; // Per ora è a 0 tanto sono implementate solo NOP JUMP SUM e LIM, e nel caso di una d_or_i 0 mem_interface non legge data_address ma program_counter
+			mem_data_to_write = 32'b0; // Come sopra, in piu queste istruzioni non prevedono minimamente scrittura in memoria
+			case (alu_operand_1_index_in_instr)
+				2'h0: rf_read_addr_1 = op1_All[5:0];
+				2'h1: rf_read_addr_1 = op2_All[5:0];
+				2'h2: rf_read_addr_1 = op3_All[5:0];
+				default: rf_read_addr_1 = 6'd0;
+			endcase
 
-		case (alu_operand_2_index_in_instr)
-			2'h0: rf_read_addr_2 = op1_All[5:0];
-			2'h1: rf_read_addr_2 = op2_All[5:0];
-			2'h2: rf_read_addr_2 = op3_All[5:0];
-			default: rf_read_addr_2 = 6'd0;
-	endcase
+			case (alu_operand_2_index_in_instr)
+				2'h0: rf_read_addr_2 = op1_All[5:0];
+				2'h1: rf_read_addr_2 = op2_All[5:0];
+				2'h2: rf_read_addr_2 = op3_All[5:0];
+				default: rf_read_addr_2 = 6'd0;
+			endcase
+		end
+		else begin
+			rf_read_addr_1 = rf_read_addr_1_ff;
+			rf_read_addr_2 = rf_read_addr_2_ff;
+			mem_address_to_access = rf_read_data_1;
+			mem_data_to_write = rf_read_data_2;
+		end
 	end
 endmodule
 	
