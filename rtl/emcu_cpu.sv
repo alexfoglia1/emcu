@@ -251,7 +251,7 @@ module emcu_memory(
 					if (en) begin
 						/** Set output to CPU **/
 						busy <= 1'b1;
-						data_from_mem <= 32'h0;
+						data_from_mem <= 104'h0;
 
 						err <= 1'b0;
 						/** Set local state **/
@@ -349,6 +349,7 @@ module emcu_cpu_control(input logic clk,										// Clock da esterno
 						input logic[31:0] op3_All,								// La CPU mi ha detto qual è il valore dell'operando 3 fetchato
 						
 						input logic[31:0] last_alu_result,						// La CPU mi ha detto cosa ha restituito la ALU
+						input logic[31:0] recv_from_mem,						// La CPU mi ha detto cosa ha letto dalla memoria
 						
 						output logic enable_mem,								// Dirà alla CPU se accedere alla memoria
 						output logic mem_read_or_write,							// Dirà alla CPU se l'accesso in memoria è una lettura o una scrittura
@@ -425,7 +426,6 @@ module emcu_cpu_control(input logic clk,										// Clock da esterno
 					mem_read_or_write <= 1'b1;							// Devo fare una FETCH, quindi metto 1 per dire alla CPU che la prossima operazione è una lettura
 					mem_operation_about_data_or_instruction <= 1'b0;	// Devo fare una FETCH, quindi metto 0 per dire alla CPU che la prossima operazione riguarda una istruzione (il prossimo segnale asserito renderà inutile questo e il precedente per la logica di controllo di memoria, che potrebbe cambiare e quindi mi tutelo)
 					mem_transfer_width <= 4'hd;							// Devo fare una FETCH, quindi dico alla CPU che la prossima transazione ha ampiezza 13 byte, pari a quella di una istruzione
-					// Sono ancora in FETCH, quindi cpu_pc_address_value rimane al valore precedente
 					state <= FETCH_WAIT;
 				end
 			end
@@ -445,21 +445,20 @@ module emcu_cpu_control(input logic clk,										// Clock da esterno
 			end
 			EXECUTE: begin
 				case (opcode)
-				_NOP, _LIM, _JMP: begin
+				_NOP, _LIM, _JMP, _SBY, _LBY, _SWD, _LWD, _SLN, _LLN: begin
 					state <= WR_BACK;
 				end
-				_SUM, _SUB : begin
+				_SUM, _SUB, _MUL, _DIV : begin
 					enable_alu <= 1'b1;
 					alu_operand_1_index_in_instr <= 2'h1;
 					alu_operand_2_index_in_instr <= 2'h2;
 					state <= ALU_WAIT;
 				end
-				_SBY : begin
-					state <= WR_BACK;
-				end
+				default : state <= WR_BACK; //TODO : segnalare errore per REGERR, per ora vado in WR_BACK che tornerà in FETCH incrementando PC, in forza del default nel suo case(opcode)
 				endcase
 			end
 			ALU_WAIT: begin
+				// TODO : ALU sequenziale, attendere alu_ready prima di passare in WR_BACK
 				state <= WR_BACK;
 			end
 			WR_BACK: begin
@@ -478,20 +477,13 @@ module emcu_cpu_control(input logic clk,										// Clock da esterno
 					store_rf_register <= op1_All[5:0];
 					store_rf_value <= op2_All;
 				end
-				_SUM : begin
+				_SUM, _SUB, _MUL, _DIV : begin
 					cpu_increment_pc <= 1'b1;
 					store_rf <= 1'b1;
 					store_rf_register <= op1_All[5:0];
 					store_rf_value <= last_alu_result;
 				end
-				_SUB : begin
-					cpu_increment_pc <= 1'b1;
-					store_rf <= 1'h1;
-					store_rf_register <= op1_All[5:0];
-					store_rf_value <= last_alu_result;
-				end
 				_SBY : begin
-					cpu_increment_pc <= 1'b1;
 					enable_mem <= 1'b1;
 					mem_operation_about_data_or_instruction <= 1'b1;
 					mem_transfer_width <= 4'h1;
@@ -501,11 +493,81 @@ module emcu_cpu_control(input logic clk,										// Clock da esterno
 					mem_transfer_val_rf_register <= op2_All[5:0];
 					state <= WR_BACK_WAIT;
 				end
+				_LBY : begin
+					enable_mem <= 1'b1;
+					mem_operation_about_data_or_instruction <= 1'b1;
+					mem_transfer_width <= 4'h1;
+					mem_read_or_write <= 1'b1;
+					mem_transfer_addr_rf_register <= op2_All[5:0];
+
+					state <= WR_BACK_WAIT;
+				end
+				_SWD : begin
+					enable_mem <= 1'b1;
+					mem_operation_about_data_or_instruction <= 1'b1;
+					mem_transfer_width <= 4'h2;
+					mem_read_or_write <= 1'b0;
+
+					mem_transfer_addr_rf_register <= op1_All[5:0];
+					mem_transfer_val_rf_register <= op2_All[5:0];
+					state <= WR_BACK_WAIT;
+				end
+				_LWD : begin
+					enable_mem <= 1'b1;
+					mem_operation_about_data_or_instruction <= 1'b1;
+					mem_transfer_width <= 4'h2;
+					mem_read_or_write <= 1'b1;
+					mem_transfer_addr_rf_register <= op2_All[5:0];
+
+					state <= WR_BACK_WAIT;
+				end
+				_SLN : begin
+					enable_mem <= 1'b1;
+					mem_operation_about_data_or_instruction <= 1'b1;
+					mem_transfer_width <= 4'h4;
+					mem_read_or_write <= 1'b0;
+
+					mem_transfer_addr_rf_register <= op1_All[5:0];
+					mem_transfer_val_rf_register <= op2_All[5:0];
+					state <= WR_BACK_WAIT;
+				end
+				_LLN : begin
+					enable_mem <= 1'b1;
+					mem_operation_about_data_or_instruction <= 1'b1;
+					mem_transfer_width <= 4'h4;
+					mem_read_or_write <= 1'b1;
+					mem_transfer_addr_rf_register <= op2_All[5:0];
+
+					state <= WR_BACK_WAIT;
+				end
+				default: /** Caso opcode non gestito, PER ORA incremento program counter e non faccio nient'altro così la prossima fetch preleva la prossima istruzione.
+							 Per coerenza con implementazione software dell'emulatore dovrei anche impostare REGERR, che attualmente ancora non esiste in RTL. TODO **/
+				begin
+					cpu_increment_pc <= 1'b1;
+				end							
 				endcase
 			end
-			WR_BACK_WAIT:
-				/** Non deasserisco enable_mem, non serve. viene comunque fatto in questo fronte, scritto prima del case **/
-				state <= FETCH;
+			WR_BACK_WAIT: begin
+				case (opcode)
+				/** TODO : Gestione di if (mem_err), non incrementare PC e non scrivere nel RF **/
+					_SBY, _SWD, _SLN : begin
+						if (mem_done) begin
+							cpu_increment_pc <= 1'b1;
+							state <= FETCH;
+						end
+					end
+					_LBY, _LWD, _LLN : begin
+						if (mem_done) begin
+							store_rf <= 1'b1;
+							store_rf_register <= op1_All[5:0];
+							store_rf_value <= recv_from_mem;
+							
+							cpu_increment_pc <= 1'b1;
+							state <= FETCH;
+						end
+					end
+				endcase
+			end
 			endcase
 		end
 	end
@@ -595,7 +657,8 @@ module emcu_cpu(
 							   .mem_req(mem_req), .mem_write(mem_write), .mem_addr(mem_addr), .mem_wdata(mem_wdata));
 
 	emcu_cpu_control cpu_controller(.clk(clk), .rst(rst), .mem_busy(mem_busy), .mem_done(mem_done),
-									.mem_err(mem_internal_error), .opcode(opcode), .op1_All(op1_All), .op2_All(op2_All), .op3_All(op3_All), .last_alu_result(alu_result), .enable_mem(mem_enable),
+									.mem_err(mem_internal_error), .opcode(opcode), .op1_All(op1_All), .op2_All(op2_All), .op3_All(op3_All),
+									.last_alu_result(alu_result), .enable_mem(mem_enable), .recv_from_mem(mem_data_read[31:0]),
 									.mem_read_or_write(mem_read_or_write), .mem_operation_about_data_or_instruction(mem_operation_about_data_or_instruction),
 									.mem_transfer_width(mem_transfer_width), .mem_transfer_addr_rf_register(rf_read_addr_1_ff), .mem_transfer_val_rf_register(rf_read_addr_2_ff),
 									.cpu_increment_pc(increment_pc), .cpu_set_pc_address(load_address_pc), .cpu_pc_address_value(jump_destination),

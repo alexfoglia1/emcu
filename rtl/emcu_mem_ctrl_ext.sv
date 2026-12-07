@@ -16,7 +16,7 @@ module emcu_mem_ctrl_ext(input logic mem_clk,
     logic uart_tx_request;
 
     initial begin
-        $readmemh("uart2.bin.hex", memory); 
+        $readmemh("test_binaries/uart_mem.bin.hex", memory); 
     end
 
     emcu_uart m_uart(.clk(mem_clk), .rst(mem_rst), .tx(uart_tx_request), .tx_byte(uart_tx_byte), .txd(uart_txd));
