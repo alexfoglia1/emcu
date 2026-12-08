@@ -7,18 +7,18 @@ module emcu_ram(input logic clk,
                 output logic [7:0] rdata
 );
 
-    logic [7:0] memory [0:511];
+    logic [7:0] memory [0:65535];
 
     initial begin
-        $readmemh("test_binaries/echo.bin.hex", memory); 
+        $readmemh("test_binaries/bootloader.bin.hex", memory); 
     end
 
     always @(posedge clk) begin
         if (enable) begin
             if (write_enable)
-                memory[addr[8:0]] <= wdata;
+                memory[addr[16:0]] <= wdata;
             else
-                rdata <= memory[addr[8:0]];
+                rdata <= memory[addr[16:0]];
         end
     end
 
@@ -104,15 +104,15 @@ module emcu_mem_ctrl_ext(input logic mem_clk,
             READ_MMAP: begin
                 state <= READY;
                 case (mmap_addr_to_read)
-                32'd4096: begin
+                32'h10000: begin
                     mem_ready <= 1'b1;
                     mem_rdata <= uart_rx_byte;
                 end
-                32'd4097: begin
+                32'h10001: begin
                     mem_ready <= 1'b1;
                     mem_rdata <= uart_rx_fifo_len;
                 end
-                32'd4098: begin
+                32'h10002: begin
                     mem_ready <= 1'b1;
                     mem_rdata <= uart_tx_fifo_len;
                 end                
@@ -149,7 +149,7 @@ module emcu_mem_ctrl_ext(input logic mem_clk,
                         mmap_addr_to_read <= mem_addr;
                     end                
                     else begin
-                        if (mem_addr > 511) begin
+                        if (mem_addr > 4095) begin
                             mem_error <= 1'b1;
                         end
                         else begin
