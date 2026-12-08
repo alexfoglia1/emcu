@@ -6,7 +6,8 @@ module emcu_uart_fifo(input wire clk,
                  
                       output logic[7:0] rd_data,
                       output logic fifo_full,
-                      output logic fifo_empty);
+                      output logic fifo_empty,
+                      output logic [7:0] fifo_count_8bit);
 
 logic [7:0] m_fifo[0:255];
 
@@ -18,6 +19,7 @@ logic[1:0] cmd_status;
 
 assign cmd_status = {wr_en, rd_en};
 assign fifo_empty = (fifo_count == 9'h0);
+assign fifo_count_8bit = (fifo_count[7:0]);
 
 always_ff @(posedge clk or posedge rst) begin
     if (rst) begin
@@ -54,22 +56,23 @@ always_ff @(posedge clk or posedge rst) begin
 end
 endmodule
 
-module emcu_uart(input wire clk,
+module emcu_uart_tx(input wire clk,
                  input wire rst,
                  input wire tx,
 
                  input logic[7:0] tx_byte,
 
-                 output logic txd);
+                 output logic txd,
+                 output logic[7:0] uart_tx_fifo_len);
 
 	typedef enum logic [1:0] {
     IDLE, 		//2'b00
     FIFO_WAIT,	//2'b01
 	TRANSMIT,	//2'b10
     COMPLETE 	//2'b11
-	} state_t;
+    } tx_state_t;
 
-    state_t uart_state;
+    tx_state_t uart_state;
     logic rd_en;
     logic fifo_full;
     logic fifo_empty;
@@ -80,7 +83,7 @@ module emcu_uart(input wire clk,
     emcu_uart_fifo fifo(.clk(clk), .rst(rst),
                         .wr_en(tx), .wr_data(tx_byte),
                         .rd_en(rd_en), .rd_data(byte_to_transmit),
-                        .fifo_full(fifo_full), .fifo_empty(fifo_empty));
+                        .fifo_full(fifo_full), .fifo_empty(fifo_empty), .fifo_count_8bit(uart_tx_fifo_len));
 
     always_ff @( posedge clk or posedge rst ) begin
         if (rst) begin
@@ -106,7 +109,7 @@ module emcu_uart(input wire clk,
                 uart_state <= TRANSMIT;
             end
             TRANSMIT : begin
-                /** Qua sto assumendo intanto txonly, poi clock 50 MHz e baud rate 115200 fisso (434 cicli per bit) e 8N1 **/
+                /** Qua sto assumendo clock 50 MHz e baud rate 115200 fisso (434 cicli per bit) e 8N1 **/
                 case (cycle_count)
                     0  : txd <= 1'b1; // IDLE
                     1  : txd <= 1'b0; // START
@@ -136,4 +139,132 @@ module emcu_uart(input wire clk,
             endcase
         end
     end
+endmodule
+
+module emcu_uart_rx(input wire clk,
+                    input wire rst,
+                    input wire rx,
+
+                    output logic[7:0] rx_byte,
+
+                    input logic rxd_async,
+                    output logic[7:0] uart_rx_fifo_len);
+
+    typedef enum logic [1:0] {
+    IDLE, 		//2'b00
+    START,      //2'b01
+    RECEIVE,	//2'b10
+    COMPLETE 	//2'b11
+    } rx_state_t;
+
+    logic wr_en;
+    logic [7:0] byte_decoded;
+    logic fifo_full;
+    logic fifo_empty;
+    logic [8:0] clk_count;
+    logic [3:0] cycle_count;
+    rx_state_t uart_state;
+
+    logic rxd_ff;
+    logic rxd;
+
+    emcu_uart_fifo fifo(.clk(clk), .rst(rst),
+                        .wr_en(wr_en), .wr_data(byte_decoded),
+                        .rd_en(rx), .rd_data(rx_byte),
+                        .fifo_full(fifo_full), .fifo_empty(fifo_empty), .fifo_count_8bit(uart_rx_fifo_len));
+
+    always_ff @ (posedge clk or posedge rst) begin
+        if (rst) begin
+            wr_en <= 1'b0;
+            clk_count <= 9'h0;
+            cycle_count <= 4'h0;
+            byte_decoded <= 8'h0;
+            uart_state <= IDLE;
+            rxd_ff <= 1'b1;
+            rxd <= 1'b1;
+        end
+        else begin
+            /** Barbatrucco per stabilizzare rxd in due cicli di clock **/
+            rxd_ff <= rxd_async;
+            rxd <= rxd_ff;
+
+            wr_en <= 1'b0;
+            case (uart_state)
+            IDLE: begin
+                if (!rxd) begin 
+                /** Ho ricevuto START da periferica : vado in START **/
+                uart_state <= START;
+                clk_count <= 9'h0;
+                cycle_count <= 4'h0;
+                byte_decoded <= 8'h0;
+                end
+            end
+            START: begin
+                if (clk_count == 9'hd9 - 9'h1 && rxd) begin
+                    /** Non ho ancora raggiunto metà ciclo e rxd è asserito, rifiuto **/
+                    uart_state <= IDLE;
+                end
+                else if (clk_count == 9'h1b2 - 9'h1) begin
+                    /** Sono arrivato alla fine del ciclo di START, passo in receive **/
+                    clk_count <= 9'h0;
+                    uart_state <= RECEIVE;
+                end
+                else begin
+                    clk_count <= clk_count + 9'h1;
+                end
+            end
+            RECEIVE: begin
+                clk_count <= clk_count + 9'h1;
+                if (clk_count == 9'hd9 - 9'h1) begin
+                    byte_decoded[cycle_count] <= rxd;
+                end
+                else begin
+                    if (clk_count == 9'h1b2 - 9'h1) begin
+                        clk_count <= 9'h0;
+
+                        if (cycle_count == 4'h7) begin
+                            cycle_count <= 4'h0;
+                            uart_state <= COMPLETE;
+                        end
+                        else begin
+                            cycle_count <= cycle_count + 4'h1;
+                        end
+                    end
+                end
+            end
+            COMPLETE: begin
+                /** In questo stato campiono rxd a metà ciclo e verifico che sia 1 **/
+                clk_count <= clk_count + 9'h1;
+                if (clk_count == 9'hd9 - 9'h1) begin
+                    if (!rxd) begin
+                        /** Il produttore ha de-asserito il suo txd troppo presto per un baud di 115200 e 8N1, rifiuto **/
+                        uart_state <= IDLE;
+                    end
+                    else begin
+                        /** Non aspetto la fine del ciclo, per me va bene così **/
+                        uart_state <= IDLE;
+                        wr_en <= 1'b1;
+                    end
+                end
+            end
+            endcase
+        end
+    end
+endmodule;
+
+module emcu_uart(input wire clk,
+                 input wire rst,
+                 input wire rx,
+                 input wire tx,
+                 output logic[7:0] uart_rx_fifo_len,
+                 output logic[7:0] uart_tx_fifo_len,
+
+                 input logic[7:0] tx_byte,
+                 output logic[7:0] rx_byte,
+
+                 input logic rxd,
+                 output logic txd);
+
+emcu_uart_tx uart_tx(.clk(clk), .rst(rst), .tx(tx), .tx_byte(tx_byte), .txd(txd), .uart_tx_fifo_len(uart_tx_fifo_len));
+emcu_uart_rx uart_rx(.clk(clk), .rst(rst), .rx(rx), .rx_byte(rx_byte), .rxd_async(rxd), .uart_rx_fifo_len(uart_rx_fifo_len));
 endmodule

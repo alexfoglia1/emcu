@@ -5,9 +5,10 @@ module emcu_soc(
     //input logic mem_rst, TODO clock domain crossing
     input wire clk,
     input wire rst,
-    output wire rst_debug,
 
-    output wire uart_txd,
+    output logic rst_debug,
+    output logic uart_txd,
+    output logic uart_rxd,
     output logic [7:0] to_display[4]
 );
 
@@ -45,7 +46,8 @@ module emcu_soc(
                                .mem_rdata(mem_rdata),
                                .mem_ready(mem_ready),
                                .mem_error(mem_error),
-                               .uart_txd(uart_txd));
+                               .uart_txd(uart_txd),
+                               .uart_rxd(uart_rxd));
 
     always_ff @(posedge clk) begin
         rst_to_cpu <= rst;
