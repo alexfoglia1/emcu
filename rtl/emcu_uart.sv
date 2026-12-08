@@ -250,7 +250,7 @@ module emcu_uart_rx(input wire clk,
             endcase
         end
     end
-endmodule;
+endmodule
 
 module emcu_uart(input wire clk,
                  input wire rst,

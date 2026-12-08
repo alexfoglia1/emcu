@@ -608,6 +608,17 @@ module emcu_cpu_control(input logic clk,										// Clock da esterno
 						state <= ALU_WAIT;
 					end
 				end
+				_JEQ, _JNE, _JGT, _JLT: begin
+					if (alu_busy) begin
+						state <= EXECUTE;
+					end
+					else begin
+						enable_alu <= 1'b1;
+						alu_operand_1_index_in_instr <= 2'h1;
+						alu_operand_2_index_in_instr <= 2'h2;
+						state <= ALU_WAIT;
+					end
+				end
 				default : state <= WR_BACK; //TODO : segnalare errore per REGERR, per ora vado in WR_BACK che tornerà in FETCH incrementando PC, in forza del default nel suo case(opcode)
 				endcase
 			end
@@ -624,6 +635,15 @@ module emcu_cpu_control(input logic clk,										// Clock da esterno
 				_JMP : begin
 					cpu_set_pc_address <= 1'b1;
 					cpu_pc_address_value <= op1_All;
+				end
+				_JEQ, _JGT, _JLT, _JNE : begin
+					if (last_alu_result) begin
+						cpu_set_pc_address <= 1'b1;
+						cpu_pc_address_value <= op1_All;
+					end
+					else begin
+						cpu_increment_pc <= 1'b1;
+					end
 				end
 				_LIM : begin
 					cpu_increment_pc <= 1'b1;

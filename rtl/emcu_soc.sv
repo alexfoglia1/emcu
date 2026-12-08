@@ -8,7 +8,7 @@ module emcu_soc(
 
     output logic rst_debug,
     output logic uart_txd,
-    output logic uart_rxd,
+    input  logic uart_rxd,
     output logic [7:0] to_display[4]
 );
 
