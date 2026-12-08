@@ -1,3 +1,30 @@
+module emcu_ram(input logic clk,
+                input logic enable,
+                input logic write_enable,
+                input logic [31:0] addr,
+                input logic [7:0] wdata,
+
+                output logic [7:0] rdata
+);
+
+    logic [7:0] memory [0:511];
+
+    initial begin
+        $readmemh("test_binaries/echo.bin.hex", memory); 
+    end
+
+    always @(posedge clk) begin
+        if (enable) begin
+            if (write_enable)
+                memory[addr[8:0]] <= wdata;
+            else
+                rdata <= memory[addr[8:0]];
+        end
+    end
+
+endmodule
+
+
 module emcu_mem_ctrl_ext(input logic mem_clk,
                          input logic mem_rst,
 
@@ -11,38 +38,51 @@ module emcu_mem_ctrl_ext(input logic mem_clk,
                          output logic mem_error,
                          output logic uart_txd,
                          input  logic uart_rxd);
-    typedef enum logic[1:0]
+    typedef enum logic[2:0]
     {  
         WAIT_MMAP,
         READ_MMAP,
+        WAIT_RAM,
+        READ_RAM,
         READY
     } mem_ctrl_state_t;
 
-    logic [7:0] memory[0:511]; // 0.5 KiB of internal FPGA memory
     logic [7:0] uart_tx_byte; // The byte to UART transmit
     logic [7:0] uart_rx_byte; // The byte received from UART
     logic [7:0] uart_rx_fifo_len; // Number of available bytes in UART rx fifo
     logic [7:0] uart_tx_fifo_len; // Number of bytes ready to be transmitted to UART
+
     logic [31:0] mmap_addr_to_read; // The address to be read when a MMIO operation is detected
+    logic [31:0] ram_addr_to_read; // The address to be read from RAM
+    logic ram_enable;
+    logic ram_wr_en;
+    logic [7:0] ram_wdata;
+    logic [7:0] ram_rdata;
+
     logic uart_tx_request;
     logic uart_rx_request;
     mem_ctrl_state_t state;
 
-    initial begin
-        $readmemh("test_binaries/echo.bin.hex", memory); 
-    end
-
+    //initial begin
+    //    $readmemh("test_binaries/echo.bin.hex", ram); 
+    //end
+    emcu_ram m_ram(.clk(mem_clk), .enable(ram_enable), .write_enable(ram_wr_en), .addr(ram_addr_to_read), .wdata(ram_wdata), .rdata(ram_rdata));
 
     emcu_uart m_uart(.clk(mem_clk), .rst(mem_rst), .tx(uart_tx_request), .rx(uart_rx_request), .uart_rx_fifo_len(uart_rx_fifo_len),
                      .tx_byte(uart_tx_byte), .rx_byte(uart_rx_byte), .txd(uart_txd), .rxd(uart_rxd), .uart_tx_fifo_len(uart_tx_fifo_len));
 
-    always @(posedge mem_clk or posedge mem_rst) begin
+    always_ff @(posedge mem_clk or posedge mem_rst) begin
         if (mem_rst) begin
             mem_rdata <= 8'h0;
             mem_ready <= 1'b0;
             mem_error <= 1'b0;
             uart_tx_request <= 1'b0;
             uart_rx_request <= 1'b0;
+            ram_wr_en <= 1'b0;
+            ram_enable <= 1'b0;
+            ram_wdata <= 8'h0;
+            ram_addr_to_read <= 32'h0;
+
             state <= READY;
         end
         else begin
@@ -51,9 +91,15 @@ module emcu_mem_ctrl_ext(input logic mem_clk,
             mem_error <= 1'b0;
             uart_tx_request <= 1'b0;
             uart_rx_request <= 1'b0;
+            ram_wr_en <= 1'b0;
+            ram_enable <= 1'b0;
+
             case (state)
             WAIT_MMAP: begin
                 state <= READ_MMAP;
+            end
+            WAIT_RAM: begin
+                state <= READ_RAM;
             end
             READ_MMAP: begin
                 state <= READY;
@@ -71,6 +117,13 @@ module emcu_mem_ctrl_ext(input logic mem_clk,
                     mem_rdata <= uart_tx_fifo_len;
                 end                
                 endcase
+            end
+            READ_RAM: begin
+                state <= READY;
+                mem_ready <= 1'b1;
+                mem_rdata <= ram_rdata;
+
+                ram_enable <= 1'b0;
             end
             READY: begin
                 if (mem_req && !mem_ready) begin
@@ -99,13 +152,17 @@ module emcu_mem_ctrl_ext(input logic mem_clk,
                         if (mem_addr > 511) begin
                             mem_error <= 1'b1;
                         end
-                        else begin                    
-                            mem_ready <= 1'b1;
+                        else begin
+                            ram_enable <= 1'b1;
+                            ram_addr_to_read <= mem_addr;
+
                             if (mem_write) begin
-                                memory[mem_addr[8:0]] <= mem_wdata;
+                                ram_wr_en <= 1'b1;
+                                ram_wdata <= mem_wdata;
+                                mem_ready <= 1'b1;
                             end
                             else begin
-                                mem_rdata <= memory[mem_addr[8:0]];
+                                state <= WAIT_RAM;
                             end
                         end
                     end

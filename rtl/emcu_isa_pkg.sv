@@ -34,8 +34,11 @@ typedef enum logic [7:0] {
     _RST        = 8'h1E, // HW Reset
     _PSH        = 8'h1F, // Push to stack
     _POP        = 8'h20, // Pop from stack
+	_JRG        = 8'h21, // Jump to register value
+	_SHL        = 8'h22, // Shift left register
+	_SHR        = 8'h23, // Shift right register
 
-    OPCODE_SIZE = 8'h21
+    OPCODE_SIZE = 8'h24
 } emcu_opcode_t;
 
 endpackage
