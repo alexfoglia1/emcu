@@ -16,9 +16,9 @@ module emcu_ram(input logic clk,
     always @(posedge clk) begin
         if (enable) begin
             if (write_enable)
-                memory[addr[16:0]] <= wdata;
+                memory[addr[15:0]] <= wdata;
             else
-                rdata <= memory[addr[16:0]];
+                rdata <= memory[addr[15:0]];
         end
     end
 
@@ -127,29 +127,30 @@ module emcu_mem_ctrl_ext(input logic mem_clk,
             end
             READY: begin
                 if (mem_req && !mem_ready) begin
-                    if (mem_addr == 4096 && mem_write)  begin
+                    if (mem_addr == 32'h10000 && mem_write)  begin
                         uart_tx_request <= 1'b1;
                         uart_tx_byte <= mem_wdata;
                         mem_ready <= 1'b1;
                     end
-                    else if (mem_addr == 32'd4096 && !mem_write) begin
+                    else if (mem_addr == 32'h10000 && !mem_write) begin
                         uart_rx_request <= 1'b1;
                         state <= WAIT_MMAP;
                         mmap_addr_to_read <= mem_addr;
 
                         // TODO : controllare se rx byte disponibile, altrimenti leggo l'ultimo per implementazione della FIFO **/
                     end
-                    else if (mem_addr == 32'd4097 && !mem_write) begin
+                    else if (mem_addr == 32'h10001 && !mem_write) begin
                         state <= WAIT_MMAP;
                         mmap_addr_to_read <= mem_addr;
                         
                     end
-                    else if (mem_addr == 32'd4098 && !mem_write) begin
+                    else if (mem_addr == 32'h10002 && !mem_write) begin
                         state <= WAIT_MMAP;
                         mmap_addr_to_read <= mem_addr;
                     end                
                     else begin
-                        if (mem_addr > 4095) begin
+                        if (mem_addr > 32'hffff) begin
+                            mem_ready <= 1'b1;
                             mem_error <= 1'b1;
                         end
                         else begin

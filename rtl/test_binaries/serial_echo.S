@@ -1,7 +1,7 @@
-.text: base 0
+.text: base 8192
 
-lim l0 4096
-lim l1 4097
+lim l0 65536
+lim l1 65537
 lim l2 0
 
 loop:

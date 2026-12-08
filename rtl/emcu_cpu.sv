@@ -430,7 +430,6 @@ module emcu_memory(
 					end
 				end
 				READ: begin
-					
 					if (mem_error) begin
 						/* Output the failure to CPU and go to complete */
 						err <= 1'b1;
@@ -475,10 +474,11 @@ module emcu_memory(
 					end
 				end
 				COMPLETE: begin
+					/** Qua ci arrivo anche se è asserito mem_error oltre a mem_ready, e done 1 + busy 0 bastano a cpu_controller per uscire da FETCH_WAIT (scartando istruzione, poco male per ora)
+						ma soprattutto da WR_BACK_WAIT, che scriverà nel RF però robaccia **/
 					done <= 1'b1;
 					busy <= 1'b0;
 					state <= IDLE;
-					/** In caso eventuali errori siano segnalati, è CPU che se ne deve occupare **/
 				end
 			endcase
 		end
