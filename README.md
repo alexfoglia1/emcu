@@ -1,6 +1,6 @@
-# EasyMCU (EMCU)
+# EMCU Modular Computing Unit (EMCU)
 
-EasyMCU is an educational 32-bit processor architecture, developed from a functional C++ reference model towards a physical FPGA implementation. The objective is to execute the same machine-code binaries on both implementations.
+EMCU is an educational 32-bit processor architecture, developed from a functional C++ reference model towards a physical FPGA implementation. The objective is to execute the same machine-code binaries on both implementations.
 
 ## Repository structure
 
@@ -46,6 +46,7 @@ After executing the addition, L2 contains 30. The final loop deliberately keeps 
 - [Assembly language and calling conventions](docs/ASSEMBLY.md)
 - [System services and firmware](docs/FIRMWARE.md)
 - [RTL implementation goals](docs/RTL.md)
+- [RTL Datapath](docs/RTL_DATAPATH.md)
 
 ## Project status
 
