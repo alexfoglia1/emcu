@@ -1,4 +1,4 @@
-# EasyMCU — RTL signal map & datapath
+# EMCU — RTL signal map & datapath
 
 **Snapshot:** 8 dicembre 2026, RAM 64 KiB, bootloader UART operativo (TEXT).
 

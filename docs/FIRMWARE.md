@@ -24,6 +24,6 @@ The initial firmware consists of a 5 × 5 bitmap font loaded into ROM at 0x00100
 
 Bit zero indicates whether a pixel is drawn. PRINT currently remains host C++ code; font storage is in guest memory. A future assembly implementation is planned, not implemented in the reference snapshot.
 
-The latest author-shown debugger constructor reads an embedded Qt resource and passes a populated host EELF descriptor to `EasyMCU_init()`. The intended core boundary is independent of files and Qt. The final committed API and ownership/lifetime rules were not inspected, so this is not an authoritative host API specification.
+The latest author-shown debugger constructor reads an embedded Qt resource and passes a populated host EELF descriptor to `EMCU_init()`. The intended core boundary is independent of files and Qt. The final committed API and ownership/lifetime rules were not inspected, so this is not an authoritative host API specification.
 
 A future RTL implementation may realize system services with ROM code or peripherals, but must preserve the observable ABI for binaries that depend on it. The syscall vector mechanism and input device protocol are not yet finalized.

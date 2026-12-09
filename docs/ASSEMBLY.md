@@ -6,7 +6,7 @@ This is a usage reference, not a complete formal grammar. The current assembler 
 
 ```asm
 .data: base 34000h
-.message string "Hello EasyMCU!\n"
+.message string "Hello EMCU!\n"
 .key long 20h
 .buffer byte [256:0]
 .text: base 0

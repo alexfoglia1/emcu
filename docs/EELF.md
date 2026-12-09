@@ -1,4 +1,4 @@
-# EasyMCU executable format (EELF) — v2
+# EMCU executable format (EELF) — v2
 
 EELF is a custom binary image format, not the standard ELF object/executable format. It specifies where the loader copies two contiguous payloads into the machine's byte-addressed memory.
 
