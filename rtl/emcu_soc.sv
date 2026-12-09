@@ -9,6 +9,8 @@ module emcu_soc(
     output logic rst_debug,
     output logic uart_txd,
     input  logic uart_rxd,
+    output logic debug_txd,
+    input logic debug_rxd,
     output logic [7:0] to_display[4]
 );
 
@@ -34,8 +36,9 @@ module emcu_soc(
                  .mem_rdata(mem_rdata),
                  .mem_ready(mem_ready),
                  .mem_error(mem_error),
-                 .to_display(to_display)
-    );
+                 .to_display(to_display),
+                 .debug_txd(debug_txd),
+                 .debug_rxd(debug_rxd));
 
     emcu_mem_ctrl_ext mem_ctrl(.mem_clk(clk),
                                .mem_rst(rst_to_mem),

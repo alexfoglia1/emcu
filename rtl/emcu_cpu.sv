@@ -475,7 +475,7 @@ module emcu_memory(
 				end
 				COMPLETE: begin
 					/** Qua ci arrivo anche se è asserito mem_error oltre a mem_ready, e done 1 + busy 0 bastano a cpu_controller per uscire da FETCH_WAIT (scartando istruzione, poco male per ora)
-						ma soprattutto da WR_BACK_WAIT, che scriverà nel RF però robaccia **/
+						ma soprattutto da WR_BACK_WAIT, che scriverà nel RF però robaccia. Risolto con FAULT **/
 					done <= 1'b1;
 					busy <= 1'b0;
 					state <= IDLE;
@@ -522,18 +522,20 @@ module emcu_cpu_control(input logic clk,										// Clock da esterno
 						//output logic store_return_address						// Dirà alla CPU di salvarsi il PC corrente in RA
 						output logic store_rf,									// Dirà alla CPU di aggiornare il Register File
 						output logic[5:0] store_rf_register,					// Dirà alla CPU quale registro aggiornare
-						output logic[31:0] store_rf_value						// Dirà alla CPU quale valore salvare nel registro da aggiornare
+						output logic[31:0] store_rf_value,						// Dirà alla CPU quale valore salvare nel registro da aggiornare
+						output logic fault										// Comunica alla CPU di trovarsi in FAULT
 						);
 
 	import emcu_isa_pkg::*;						
 	typedef enum logic [2:0] {
-    FETCH, 		 //3'b000
-	FETCH_WAIT,	 //3'b001 Questo stato mi serve per de-asserire enable_mem in quanto è un impulso dato a CPU
-    DECODE,		 //3'b010
-	EXECUTE,	 //3'b011
-	ALU_WAIT,	 //3'b100 Questo stato mi serve per attendere che la ALU abbia finito la sua operazione
-    WR_BACK, 	 //3'b101
-	WR_BACK_WAIT //3'b110 Questo stato mi serve per de-asserire enable_mem in quanto è un impulso dato a CPU
+    FETCH, 		  //3'b000
+	FETCH_WAIT,	  //3'b001 Questo stato mi serve per de-asserire enable_mem in quanto è un impulso dato a CPU
+    DECODE,		  //3'b010
+	EXECUTE,	  //3'b011
+	ALU_WAIT,	  //3'b100 Questo stato mi serve per attendere che la ALU abbia finito la sua operazione
+    WR_BACK, 	  //3'b101
+	WR_BACK_WAIT, //3'b110 Questo stato mi serve per de-asserire enable_mem in quanto è un impulso dato a CPU
+	FAULT 		  //3'b111 Questo stato comunica alla CPU di trovarsi in FAULT
 	} cpu_ctrl_state_t;	
 
 	cpu_ctrl_state_t state;
@@ -560,6 +562,7 @@ module emcu_cpu_control(input logic clk,										// Clock da esterno
 			store_rf <= 1'b0;
 			store_rf_register <= 5'h0;
 			store_rf_value <= 32'b0;
+			fault <= 1'b0;
 			
 			state <= FETCH;
 		end
@@ -574,6 +577,9 @@ module emcu_cpu_control(input logic clk,										// Clock da esterno
 			//store_return_address <= 1'b0;
 			store_rf <= 1'b0;
 			case (state)
+			FAULT: begin
+				fault <= 1'b1; // Solo RST per uscire da qua...
+			end
 			FETCH : begin
 				if (!mem_busy && !mem_done) begin
 					enable_mem <= 1'b1;									// Sono in FETCH e memoria OK: dico a cpu di abilitare r/w da memoria per leggere l'istruzione corrente
@@ -586,7 +592,7 @@ module emcu_cpu_control(input logic clk,										// Clock da esterno
 			FETCH_WAIT : begin
 				if (mem_done) begin
 					if (mem_err) begin
-						state <= FETCH; // TODO : Per ora torno in FETCH, ma è un errore bruttino se succede a runtime e non esco mai da sta situazione
+						state <= FAULT;
 					end
 					else begin
 						cpu_load_instruction <= 1'b1;
@@ -632,12 +638,13 @@ module emcu_cpu_control(input logic clk,										// Clock da esterno
 						state <= ALU_WAIT;
 					end
 				end
-				default : state <= WR_BACK; //TODO : segnalare errore per REGERR, per ora vado in WR_BACK che tornerà in FETCH incrementando PC, in forza del default nel suo case(opcode)
+				default : state <= FAULT; //TODO : segnalare errore per REGERR, per ora vado in FAULT e mi blocco.
 				endcase
 			end
 			ALU_WAIT: begin
-				if (alu_done)
+				if (alu_done) begin
 					state <= WR_BACK;
+				end
 			end
 			WR_BACK: begin
 				state <= FETCH;
@@ -731,24 +738,30 @@ module emcu_cpu_control(input logic clk,										// Clock da esterno
 
 					state <= WR_BACK_WAIT;
 				end
-				default: /** Caso opcode non gestito, PER ORA incremento program counter e non faccio nient'altro così la prossima fetch preleva la prossima istruzione.
-							 Per coerenza con implementazione software dell'emulatore dovrei anche impostare REGERR, che attualmente ancora non esiste in RTL. TODO **/
+				default: /** Caso opcode non gestito, PER ORA vado in FAULT e non faccio nient'altro.
+							 Per coerenza con implementazione software dell'emulatore dovrei impostare REGERR, che attualmente ancora non esiste in RTL. TODO **/
 				begin
-					cpu_increment_pc <= 1'b1;
+					state <= FAULT;
 				end							
 				endcase
 			end
 			WR_BACK_WAIT: begin
 				case (opcode)
-				/** TODO : Gestione di if (mem_err), non incrementare PC e non scrivere nel RF **/
+				/** TODO : Gestione di if (mem_err), non incrementare PC e non scrivere nel RF, per ora implementata con FAULT **/
 					_SBY, _SWD, _SLN : begin
-						if (mem_done) begin
+						if (mem_err) begin
+							state <= FAULT;
+						end
+						else if (mem_done) begin
 							cpu_increment_pc <= 1'b1;
 							state <= FETCH;
 						end
 					end
 					_LBY, _LWD, _LLN : begin
-						if (mem_done) begin
+						if (mem_err) begin
+							state <= FAULT;
+						end
+						else if (mem_done) begin
 							store_rf <= 1'b1;
 							store_rf_register <= op1_All[5:0];
 							store_rf_value <= recv_from_mem;
@@ -777,8 +790,9 @@ module emcu_cpu(
     input logic mem_ready,
     input logic mem_error,
 
-	output logic [7:0] to_display[4]
-);
+	output logic [7:0] to_display[4],
+	output logic debug_txd,
+	input logic debug_rxd);
 
 /** CPU internal registers **/
 	logic [103:0] instruction_register;
@@ -831,6 +845,7 @@ module emcu_cpu(
 	logic ctrl_load_address_immediate;
 	logic[31:0] ctrl_load_address_immediate_value;
 	logic ctrl_load_address_from_rf;
+	logic cpu_fault;
 
 
 	emcu_pc pc(.clk(clk), .rst(rst), .increment(increment_pc), .load(load_address_pc), .address(jump_destination), .pc(program_counter));
@@ -855,18 +870,26 @@ module emcu_cpu(
 							   .mem_rdata(mem_rdata), .mem_ready(mem_ready), .mem_error(mem_error),
 							   .mem_req(mem_req), .mem_write(mem_write), .mem_addr(mem_addr), .mem_wdata(mem_wdata));
 
-	emcu_cpu_control cpu_controller(.clk(clk), .rst(rst), .mem_busy(mem_busy), .mem_done(mem_done),
-									.mem_err(mem_internal_error), .opcode(opcode), .op1_All(op1_All), .op2_All(op2_All), .op3_All(op3_All),
-									.alu_busy(alu_busy), .alu_done(alu_done), .last_alu_result(alu_result), .enable_mem(mem_enable), .recv_from_mem(mem_data_read[31:0]),
+	emcu_cpu_control cpu_controller(.clk(clk), .rst(rst),
+									/** Memory signals **/
+									.mem_busy(mem_busy), .mem_done(mem_done), .enable_mem(mem_enable), .recv_from_mem(mem_data_read[31:0]),
+									.mem_err(mem_internal_error), .opcode(opcode),
 									.mem_read_or_write(mem_read_or_write), .mem_operation_about_data_or_instruction(mem_operation_about_data_or_instruction),
 									.mem_transfer_width(mem_transfer_width), .mem_transfer_addr_rf_register(rf_read_addr_1_ff), .mem_transfer_val_rf_register(rf_read_addr_2_ff),
-									.cpu_increment_pc(increment_pc),
-									.cpu_set_pc_address(ctrl_load_address_immediate), .cpu_pc_address_value(ctrl_load_address_immediate_value),
-									.cpu_set_pc_address_rf(ctrl_load_address_from_rf), .enable_alu(alu_enable), .rf_source_1_index_in_instr(rf_source_1_index_in_instr),
-									.rf_source_2_index_in_instr(rf_source_2_index_in_instr), .cpu_load_instruction(load_instruction_commanded_by_control),
-									.store_rf(rf_write_enable),
-									.store_rf_register(rf_write_addr),
-									.store_rf_value(rf_write_data));
+									/** Alu signals **/
+									.alu_busy(alu_busy), .alu_done(alu_done), .last_alu_result(alu_result), .enable_alu(alu_enable), 
+									.op1_All(op1_All), .op2_All(op2_All), .op3_All(op3_All),
+									/** Program counter signals **/
+									.cpu_increment_pc(increment_pc), .cpu_set_pc_address(ctrl_load_address_immediate), .cpu_pc_address_value(ctrl_load_address_immediate_value),
+									.cpu_set_pc_address_rf(ctrl_load_address_from_rf), .cpu_load_instruction(load_instruction_commanded_by_control), 
+									/** Register file signals **/
+									.rf_source_1_index_in_instr(rf_source_1_index_in_instr), .rf_source_2_index_in_instr(rf_source_2_index_in_instr),
+									.store_rf(rf_write_enable), .store_rf_register(rf_write_addr), .store_rf_value(rf_write_data),
+									/** Fault signal **/
+									.fault(cpu_fault));
+
+	emcu_cpu_debugger debugger(.clk(clk), .rst(rst), .fault(cpu_fault), .program_counter(program_counter), .opcode(opcode), .op1(op1_All), .op2(op2_All), .op3(op3_All),
+							   .alu_error(alu_error), .alu_busy(alu_busy), .mem_error(mem_internal_error), .mem_busy(mem_busy), .rxd(debug_rxd), .txd(debug_txd));
 
 	logic [7:0] dig1;
 	logic [7:0] dig2;

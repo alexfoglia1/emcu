@@ -115,7 +115,11 @@ module emcu_mem_ctrl_ext(input logic mem_clk,
                 32'h10002: begin
                     mem_ready <= 1'b1;
                     mem_rdata <= uart_tx_fifo_len;
-                end                
+                end
+					 default: begin
+						mem_ready <= 1'b1;
+						mem_rdata <= 8'h0; // Gli dico che ho letto zero, ma in read_mmap ci vado solo se il mmap_addr_to_read è h10000 h10001 o h10002
+					 end
                 endcase
             end
             READ_RAM: begin
