@@ -69,17 +69,48 @@ endmodule
 module emcu_rf(input wire clk,
 			   input wire rst,
 			   input wire wr_en,
-			   input logic[5:0] wr_addr,
+			   input logic increment_sp,
+			   input logic decrement_sp,
+			   input logic[8:0] wr_addr,
 			   input logic[31:0] wr_data,
-			   input logic[5:0] rd_addr_1,
-			   input logic[5:0] rd_addr_2,
+			   input logic[8:0] rd_addr_1,
+			   input logic[8:0] rd_addr_2,
 			   output logic[31:0] rd_data_1,
 			   output logic[31:0] rd_data_2);
 
 	logic [31:0] registers [63:0];
-	
-	assign rd_data_1 = registers[rd_addr_1];
-	assign rd_data_2 = registers[rd_addr_2];
+	logic [31:0] stack_pointer;
+	logic [31:0] frame_pointer;
+	logic [31:0] return_address;
+
+	always_comb begin
+		if (rd_addr_1 < 64) begin
+			rd_data_1 = registers[rd_addr_1];
+		end
+		else begin
+			if (rd_addr_1 == 9'h100) // Stack Pointer
+				rd_data_1 = frame_pointer + stack_pointer;
+			else if (rd_addr_1 == 9'h80) // Frame pointer
+				rd_data_1 = frame_pointer;
+			else if (rd_addr_1 == 9'h40) // Return address
+				rd_data_1 = return_address;				
+			else
+				rd_data_1 = registers[0]; // Leggo sempre il l0 se codifica errata, TODO generare errore
+		end
+		if (rd_addr_2 < 64) begin
+			rd_data_2 = registers[rd_addr_2];
+		end
+		else begin
+			if (rd_addr_2 == 9'h100) // Stack Pointer
+				rd_data_2 = frame_pointer + stack_pointer;
+			else if (rd_addr_2 == 9'h80) // Frame pointer
+				rd_data_2 = frame_pointer;
+			else if (rd_addr_2 == 9'h40) // Return address
+				rd_data_2 = return_address;
+			else
+				rd_data_2 = registers[0]; // Leggo sempre il l0 se codifica errata, TODO generare errore
+		end		
+	end
 
 	always_ff @(posedge clk or posedge rst)
 	begin
@@ -87,11 +118,26 @@ module emcu_rf(input wire clk,
 			for (int i = 0; i < 64; i = i + 1) begin
 				registers[i] <= 32'h0;
 			end
+			stack_pointer <= 32'h0;
+			frame_pointer <= 32'h0;
+			return_address <= 32'h0;
 		end
 		else begin
 			if (wr_en) begin
-				registers[wr_addr] <= wr_data;
+				if (wr_addr != 9'h100) begin // Stack Pointer modificabile solo mediante segnali di controllo increment/decrement 
+					if (wr_addr < 9'h40) // general purpose
+						registers[wr_addr] <= wr_data;
+					else if (wr_addr == 9'h40) // return address
+						return_address <= wr_data;
+					else if (wr_addr == 9'h80) // frame pointer
+						frame_pointer <= wr_data;
+				end
 			end
+
+			if (increment_sp && !decrement_sp)
+				stack_pointer <= stack_pointer + 32'h4;
+			else if (decrement_sp && !increment_sp)
+				stack_pointer <= stack_pointer - 32'h4;
 		end
 	end
 endmodule
@@ -506,8 +552,8 @@ module emcu_cpu_control(input logic clk,										// Clock da esterno
 						output logic mem_read_or_write,							// Dirà alla CPU se l'accesso in memoria è una lettura o una scrittura
 						output logic mem_operation_about_data_or_instruction, 	// Dirà alla CPU se l'operazione da fare in memoria riguarda dati o è il caricamento di una istruzione
 						output logic[3:0] mem_transfer_width,					// Dirà alla CPU quanti byte è larga la transazione di memoria
-						output logic[5:0] mem_transfer_addr_rf_register,		// Dirà alla CPU da quale registro prelevare l'indirizzo di destinazione della transazione in memoria 
-						output logic[5:0] mem_transfer_val_rf_register,			// Dirà alla CPU da quale registro prelevare il valore da trasferire in memoria 
+						output logic[8:0] mem_transfer_addr_rf_register,		// Dirà alla CPU da quale registro prelevare l'indirizzo di destinazione della transazione in memoria 
+						output logic[8:0] mem_transfer_val_rf_register,			// Dirà alla CPU da quale registro prelevare il valore da trasferire in memoria 
 						output logic cpu_increment_pc,							// Dirà alla CPU se deve incrementare il program counter
 						output logic cpu_set_pc_address,						// Dirà alla CPU se deve caricare un indirizzo nel program counter
 						output logic cpu_set_pc_address_rf,						// Dirà alla CPU se deve caricare un indirizzo nel program counter prelevandolo dal RF
@@ -520,8 +566,10 @@ module emcu_cpu_control(input logic clk,										// Clock da esterno
 						//output logic[1:0] mov_source_index_in_instr,			// Dirà alla CPU qual è l'indice 0,1,2 tra gli operandi dell'istruzione che rappresenta la sorgente di una MOV
 						//output logic[1:0] mov_dest_index_in_instr,			// Dirà alla CPU qual è l'indice 0,1,2 tra gli operandi dell'istruzione che rappresenta la destinazione di una MOV
 						//output logic store_return_address						// Dirà alla CPU di salvarsi il PC corrente in RA
+						output logic rf_increment_sp,							// Dirà alla CPU se incrementare lo stack pointer di 4 byte
+						output logic rf_decrement_sp,							// Dirà alla CPU se decrementare lo stack pointer di 4 byte
 						output logic store_rf,									// Dirà alla CPU di aggiornare il Register File
-						output logic[5:0] store_rf_register,					// Dirà alla CPU quale registro aggiornare
+						output logic[8:0] store_rf_register,					// Dirà alla CPU quale registro aggiornare
 						output logic[31:0] store_rf_value,						// Dirà alla CPU quale valore o lettura da registro salvare nel registro da aggiornare
 						output logic store_rf_source,							// Dirà alla CPU se store_rf_value è da considerarsi fornito da logica di controllo (memoria o ALU) oppure è un valore da leggere in RF
 						output logic fault										// Comunica alla CPU di trovarsi in FAULT
@@ -552,8 +600,8 @@ module emcu_cpu_control(input logic clk,										// Clock da esterno
 			cpu_set_pc_address <= 1'b0;
 			cpu_set_pc_address_rf <= 1'b0;
 			mem_transfer_width <= 4'h0;
-			mem_transfer_addr_rf_register <= 6'h0;
-			mem_transfer_val_rf_register <= 6'h0;
+			mem_transfer_addr_rf_register <= 9'h0;
+			mem_transfer_val_rf_register <= 9'h0;
 			cpu_pc_address_value <= 32'h0;
 			cpu_load_instruction <= 1'b0;
 			enable_alu <= 1'b0;
@@ -561,9 +609,11 @@ module emcu_cpu_control(input logic clk,										// Clock da esterno
 			rf_source_2_index_in_instr <= 2'h0;
 			//store_return_address <= 1'b0;
 			store_rf <= 1'b0;
-			store_rf_register <= 5'h0;
+			store_rf_register <= 9'h0;
 			store_rf_value <= 32'b0;
 			store_rf_source <= 1'b0;
+			rf_increment_sp <= 1'b0;
+			rf_decrement_sp <= 1'b0;
 			fault <= 1'b0;
 			
 			state <= FETCH;
@@ -579,6 +629,8 @@ module emcu_cpu_control(input logic clk,										// Clock da esterno
 			store_rf_source <= 1'b0;
 			//store_return_address <= 1'b0;
 			store_rf <= 1'b0;
+			rf_increment_sp <= 1'b0;
+			rf_decrement_sp <= 1'b0;
 			case (state)
 			FAULT: begin
 				fault <= 1'b1; // Solo RST per uscire da qua...
@@ -611,11 +663,14 @@ module emcu_cpu_control(input logic clk,										// Clock da esterno
 				_NOP, _LIM, _JMP, _JRG, _MOV: begin
 					state <= WR_BACK;
 				end
-				_SBY, _LBY, _SWD, _LWD, _SLN, _LLN: begin
+				_SBY, _LBY, _SWD, _LWD, _SLN, _LLN, _PSH, _POP: begin
 					if (mem_busy) begin
 						state <= EXECUTE;
 					end
 					else begin
+						if (opcode == _POP) begin
+							rf_decrement_sp <= 1'b1;
+						end
 						state <= WR_BACK;
 					end
 				end
@@ -682,7 +737,7 @@ module emcu_cpu_control(input logic clk,										// Clock da esterno
 				_LIM : begin
 					cpu_increment_pc <= 1'b1;
 					store_rf <= 1'b1;
-					store_rf_register <= op1_All[5:0];
+					store_rf_register <= op1_All[8:0]; // lim può vedere tutti e 9 i bit dei registri perchè puoi fare lim fp <indirizzo>
 					store_rf_value <= op2_All;
 				end
 				_SUM, _SUB, _MUL, _DIV, _SHL, _SHR : begin
@@ -748,6 +803,24 @@ module emcu_cpu_control(input logic clk,										// Clock da esterno
 
 					state <= WR_BACK_WAIT;
 				end
+				_PSH: begin
+					enable_mem <= 1'b1;
+					mem_operation_about_data_or_instruction <= 1'b1;
+					mem_transfer_width <= 4'h4;
+					mem_read_or_write <= 1'b0;
+
+					mem_transfer_addr_rf_register <= 9'h100; // STACK POINTER register per il Register File
+					mem_transfer_val_rf_register <= op1_All[8:0]; // Push può vedere tutti e 9 i bit dei registri perchè puoi fare psh ra (return address)
+					state <= WR_BACK_WAIT;					
+				end
+				_POP: begin
+					enable_mem <= 1'b1;
+					mem_operation_about_data_or_instruction <= 1'b1;
+					mem_transfer_width <= 4'h4;
+					mem_read_or_write <= 1'b1;
+					mem_transfer_addr_rf_register <= 9'h100; // STACK POINTER register per il Register File
+					state <= WR_BACK_WAIT;					
+				end
 				default: /** Caso opcode non gestito, PER ORA vado in FAULT e non faccio nient'altro.
 							 Per coerenza con implementazione software dell'emulatore dovrei impostare REGERR, che attualmente ancora non esiste in RTL. TODO **/
 				begin
@@ -767,6 +840,17 @@ module emcu_cpu_control(input logic clk,										// Clock da esterno
 							state <= FETCH;
 						end
 					end
+					_PSH : begin
+						if (mem_err) begin
+							state <= FAULT;
+						end
+						else if (mem_done) begin
+							cpu_increment_pc <= 1'b1;
+							rf_increment_sp <= 1'b1;
+
+							state <= FETCH;
+						end
+					end
 					_LBY, _LWD, _LLN : begin
 						if (mem_err) begin
 							state <= FAULT;
@@ -776,6 +860,19 @@ module emcu_cpu_control(input logic clk,										// Clock da esterno
 							store_rf_register <= op1_All[5:0];
 							store_rf_value <= recv_from_mem;
 							
+							cpu_increment_pc <= 1'b1;
+							state <= FETCH;
+						end
+					end
+					_POP: begin
+						if (mem_err) begin
+							state <= FAULT;
+						end
+						else if (mem_done) begin
+							store_rf <= 1'b1;
+							store_rf_register <= op1_All[8:0]; // Pop può vedere tutti e 9 i bit dei registri perchè puoi fare pop ra
+							store_rf_value <= recv_from_mem;
+
 							cpu_increment_pc <= 1'b1;
 							state <= FETCH;
 						end
@@ -812,15 +909,15 @@ module emcu_cpu(
 	logic [31:0] op2_All;
 	logic [31:0] op3_All;
 
-	logic [5:0] rf_write_addr;
+	logic [8:0] rf_write_addr;
 	logic [31:0] rf_write_data_ctrl;
 	logic [31:0] rf_write_data;
-	logic [5:0] rf_read_addr_1;
-	logic [5:0] rf_read_addr_2;
+	logic [8:0] rf_read_addr_1;
+	logic [8:0] rf_read_addr_2;
 	logic [31:0] rf_read_data_1;
 	logic [31:0] rf_read_data_2;
-	logic [5:0] rf_read_addr_1_ff;
-	logic [5:0] rf_read_addr_2_ff;
+	logic [8:0] rf_read_addr_1_ff;
+	logic [8:0] rf_read_addr_2_ff;
 
 	logic signed [31:0] alu_result;
 	logic [3:0] alu_error;
@@ -840,6 +937,8 @@ module emcu_cpu(
 
 /** CPU Wires to register_file **/
 	logic rf_write_enable;
+	logic rf_increment_sp;
+	logic rf_decrement_sp;
 /** CPU Wires to ALU **/
 	logic alu_enable;
 	logic alu_busy;
@@ -865,6 +964,7 @@ module emcu_cpu(
 	emcu_instr_dec instr_dec(.instruction(instruction_register), .opcode(opcode), .op1_All(op1_All), .op2_All(op2_All), .op3_All(op3_All));
 	emcu_rf register_file(.clk(clk), .rst(rst), .wr_en(rf_write_enable),
 						  .wr_addr(rf_write_addr), .wr_data(rf_write_data),
+						  .increment_sp(rf_increment_sp), .decrement_sp(rf_decrement_sp),
 						  .rd_addr_1(rf_read_addr_1), .rd_addr_2(rf_read_addr_2),
 						  .rd_data_1(rf_read_data_1), .rd_data_2(rf_read_data_2));
 
@@ -897,6 +997,7 @@ module emcu_cpu(
 									/** Register file signals **/
 									.rf_source_1_index_in_instr(rf_source_1_index_in_instr), .rf_source_2_index_in_instr(rf_source_2_index_in_instr),
 									.store_rf(rf_write_enable), .store_rf_register(rf_write_addr), .store_rf_value(rf_write_data_ctrl), .store_rf_source(store_rf_source),
+									.rf_increment_sp(rf_increment_sp), .rf_decrement_sp(rf_decrement_sp),
 									/** Fault signal **/
 									.fault(cpu_fault));
 
@@ -931,7 +1032,7 @@ module emcu_cpu(
 			mem_data_to_write = 32'h0; // Come sopra
 			
 			if (store_rf_source == 1'b1) begin
-				rf_read_addr_1 = rf_write_data_ctrl[5:0];
+				rf_read_addr_1 = rf_write_data_ctrl[5:0]; // Corretto che sia 5:0, la source rf che rientra dal rf può essere solo un registro general purpose
 				rf_read_addr_2 = 6'h0;
 			end
 			else begin
