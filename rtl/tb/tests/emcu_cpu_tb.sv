@@ -1,4 +1,3 @@
-
 `timescale 1ns/1ps
 
 module emcu_cpu_tb;
@@ -10,6 +9,19 @@ localparam logic [31:0] STACK_BASE = 32'h00000200;
 localparam logic [31:0] STACK_VAL_1 = 32'h12345678;
 localparam logic [31:0] STACK_VAL_2 = 32'h89ABCDEF;
 
+// Nested call test: main -> A -> B -> A -> main.
+localparam logic [31:0] PC_MAIN_JAL = 32'h000000C3;
+localparam logic [31:0] PC_MAIN_RET = 32'h000000D0;
+localparam logic [31:0] PC_JMP      = 32'h000000DD;
+localparam logic [31:0] PC_FUNC_A   = 32'h000000EA;
+localparam logic [31:0] PC_A_JAL    = 32'h000000F7;
+localparam logic [31:0] PC_A_RET    = 32'h00000104;
+localparam logic [31:0] PC_A_RET_OP = 32'h00000111;
+localparam logic [31:0] PC_FUNC_B   = 32'h0000011E;
+localparam logic [31:0] PC_B_RET_OP = 32'h0000012B;
+localparam logic [31:0] FUNC_B_VAL  = 32'hCAFEBABE;
+localparam logic [31:0] MAIN_VAL    = 32'hDEADBEEF;
+
 logic clk = 1'b0;
 always #(CLK_PERIOD_NS / 2.0) clk = ~clk;
 
@@ -18,8 +30,8 @@ logic mem_req, mem_write, mem_ready, mem_error;
 logic [31:0] mem_addr;
 logic [7:0] mem_wdata, mem_rdata;
 logic [7:0] to_display[4];
-logic debug_txd;
 logic debug_rxd;
+logic debug_txd;
 
 emcu_cpu dut (.*);
 
@@ -96,6 +108,8 @@ always @(posedge clk) begin
                 1: expected_sp = 32'h08;
                 2: expected_sp = 32'h04;
                 3: expected_sp = 32'h00;
+                4: expected_sp = 32'h04; // PSH RA in A
+                5: expected_sp = 32'h00; // POP RA in A
 
                 default:
                     $fatal(1, "Unexpected SP change");
@@ -164,6 +178,21 @@ always @(posedge clk) begin
                 11: check_rf_write(
                     "POP G10", 9'h02A, STACK_VAL_1, 32'hB6);
 
+                12: check_rf_write(
+                    "JAL A", 9'h040, PC_MAIN_RET, PC_MAIN_JAL);
+
+                13: check_rf_write(
+                    "JAL B", 9'h040, PC_A_RET, PC_A_JAL);
+
+                14: check_rf_write(
+                    "LIM G11 in B", 9'h02B, FUNC_B_VAL, PC_FUNC_B);
+
+                15: check_rf_write(
+                    "POP RA in A", 9'h040, PC_MAIN_RET, PC_A_RET);
+
+                16: check_rf_write(
+                    "LIM L10 after return", 9'h00A, MAIN_VAL, PC_MAIN_RET);
+
                 default:
                     $fatal(1,
                         "Unexpected RF write: addr=%h data=%h",
@@ -226,6 +255,20 @@ always @(posedge clk) begin
                         3: begin
                             expected_stack_addr = STACK_BASE;
                             expected_stack_word = STACK_VAL_1;
+                            expected_stack_write = 1'b0;
+                        end
+
+                        // PSH RA in A: save the return address to main.
+                        4: begin
+                            expected_stack_addr = STACK_BASE;
+                            expected_stack_word = PC_MAIN_RET;
+                            expected_stack_write = 1'b1;
+                        end
+
+                        // POP RA in A: restore the return address to main.
+                        5: begin
+                            expected_stack_addr = STACK_BASE;
+                            expected_stack_word = PC_MAIN_RET;
                             expected_stack_write = 1'b0;
                         end
 
@@ -294,10 +337,21 @@ always @(posedge clk) begin
                             "Unexpected write to %08h",
                             mem_addr);
 
-                    expected_base =
-                        (fetch_count < 16)
-                        ? fetch_count * 13
-                        : 32'hC3;
+                    if (fetch_count < 16) begin
+                        expected_base = fetch_count * 13;
+                    end else begin
+                        case (fetch_count)
+                            16: expected_base = PC_FUNC_A;
+                            17: expected_base = PC_A_JAL;
+                            18: expected_base = PC_FUNC_B;
+                            19: expected_base = PC_B_RET_OP;
+                            20: expected_base = PC_A_RET;
+                            21: expected_base = PC_A_RET_OP;
+                            22: expected_base = PC_MAIN_RET;
+                            23, 24, 25: expected_base = PC_JMP;
+                            default: $fatal(1, "Unexpected fetch %0d", fetch_count);
+                        endcase
+                    end
 
                     if (mem_addr !== expected_base + byte_index)
                         $fatal(1,
@@ -324,10 +378,10 @@ always @(posedge clk) begin
                             // Fetch first POP
                             13: expected_sp = 32'h08;
 
-                            // Fetch second POP
-                            14: expected_sp = 32'h04;
+                            // Fetch second POP and instructions while RA is saved.
+                            14, 17, 18, 19, 20: expected_sp = 32'h04;
 
-                            // Before PSH and after last POP
+                            // Before PSH and after each matching POP
                             default: expected_sp = 32'h00;
 
                         endcase
@@ -428,16 +482,52 @@ initial begin
     load_instruction_to_memory(
         memory, next_addr, _POP, 'h2A, 0, 0);
 
-    // JMP self
+    // =============================================================
+    // NESTED CALL TEST: main -> A -> B -> A -> main
+    // =============================================================
+
+    if (next_addr !== PC_MAIN_JAL)
+        $fatal(1, "Unexpected main JAL address: %08h", next_addr);
+
+    // main: JAL A (RA = PC_MAIN_RET)
     load_instruction_to_memory(
-        memory, next_addr, _JMP, next_addr, 0, 0);
+        memory, next_addr, _JAL, PC_FUNC_A, 0, 0);
+
+    // Execute only after both functions have returned.
+    load_instruction_to_memory(
+        memory, next_addr, _LIM, 'h0A, MAIN_VAL, 0);
+
+    // JMP self: prevent main from falling through into function bodies.
+    load_instruction_to_memory(
+        memory, next_addr, _JMP, PC_JMP, 0, 0);
+
+    if (next_addr !== PC_FUNC_A)
+        $fatal(1, "Unexpected function A address: %08h", next_addr);
+
+    // A: PSH RA; JAL B; POP RA; RET
+    load_instruction_to_memory(
+        memory, next_addr, _PSH, 'h40, 0, 0);
+    load_instruction_to_memory(
+        memory, next_addr, _JAL, PC_FUNC_B, 0, 0);
+    load_instruction_to_memory(
+        memory, next_addr, _POP, 'h40, 0, 0);
+    load_instruction_to_memory(
+        memory, next_addr, _RET, 0, 0, 0);
+
+    if (next_addr !== PC_FUNC_B)
+        $fatal(1, "Unexpected function B address: %08h", next_addr);
+
+    // B: LIM G11, CAFEBABEh; RET
+    load_instruction_to_memory(
+        memory, next_addr, _LIM, 'h2B, FUNC_B_VAL, 0);
+    load_instruction_to_memory(
+        memory, next_addr, _RET, 0, 0, 0);
 
     repeat (4) @(negedge clk);
     rst = 1'b0;
 
-    // Sixteenth fetch is JMP.
-    // Two additional fetches confirm two completed jumps.
-    wait (fetch_count >= 18);
+    // Fetch 23 is JMP (zero-based); fetches 24 and 25 confirm two jumps.
+    wait (fetch_count >= 26);
 
     @(negedge clk);
 
@@ -445,19 +535,19 @@ initial begin
     // FINAL ASSERTIONS
     // =============================================================
 
-    if (write_count != 12)
+    if (write_count != 17)
         $fatal(1,
-            "Expected 12 RF writes, got %0d",
+            "Expected 17 RF writes, got %0d",
             write_count);
 
-    if (stack_byte_count != 16)
+    if (stack_byte_count != 24)
         $fatal(1,
-            "Expected 16 stack byte transfers, got %0d",
+            "Expected 24 stack byte transfers, got %0d",
             stack_byte_count);
 
-    if (sp_change_count != 4)
+    if (sp_change_count != 6)
         $fatal(1,
-            "Expected 4 SP changes, got %0d",
+            "Expected 6 SP changes, got %0d",
             sp_change_count);
 
     if (dut.register_file.stack_pointer !== 32'h0)
@@ -486,10 +576,20 @@ initial begin
     if (dut.register_file.registers[42] !== STACK_VAL_1)
         $fatal(1, "Incorrect final G10 value");
 
-    if (dut.program_counter !== (next_addr - 32'hD))
+    if (dut.register_file.return_address !== PC_MAIN_RET)
+        $fatal(1, "Final RA: expected %08h, got %08h",
+               PC_MAIN_RET, dut.register_file.return_address);
+
+    if (dut.register_file.registers[43] !== FUNC_B_VAL)
+        $fatal(1, "Function B did not write G11 correctly");
+
+    if (dut.register_file.registers[10] !== MAIN_VAL)
+        $fatal(1, "Main did not resume correctly after nested calls");
+
+    if (dut.program_counter !== PC_JMP)
         $fatal(1,
             "Expected final PC=%08h, got %08h",
-            next_addr - 32'hD,
+            PC_JMP,
             dut.program_counter);
 
     $display("========================================");
@@ -498,7 +598,9 @@ initial begin
     $display("  Instruction fetches:  %0d", fetch_count);
     $display("  Stack byte transfers: %0d", stack_byte_count);
     $display("  SP changes:           %0d", sp_change_count);
-    $display("  Completed jumps:      2");
+    $display("  Completed JALs:       2");
+    $display("  Completed RETs:       2");
+    $display("  Completed self-jumps: 2");
     $display("========================================");
 
     $finish;
