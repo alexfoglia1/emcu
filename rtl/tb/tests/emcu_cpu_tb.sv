@@ -13,6 +13,8 @@ logic mem_req, mem_write, mem_ready, mem_error;
 logic [31:0] mem_addr;
 logic [7:0] mem_wdata, mem_rdata;
 logic [7:0] to_display[4];
+logic debug_txd;
+logic debug_rxd;
 
 emcu_cpu dut (.*);
 
@@ -64,7 +66,11 @@ always @(posedge clk) begin
                 5: if (dut.rf_write_addr !== 6'h25 ||
                        dut.rf_write_data !== 32'd30 ||
                        dut.program_counter !== 32'h4e)
-                    $fatal(1, "SUB G5 failed: addr=%h data=%h pc=%h", dut.rf_write_addr, dut.rf_write_data, dut.program_counter);                    
+                    $fatal(1, "SUB G5 failed: addr=%h data=%h pc=%h", dut.rf_write_addr, dut.rf_write_data, dut.program_counter);     
+                6: if (dut.rf_write_addr !== 6'h26 ||
+                    dut.rf_write_data !== 32'd30 ||
+                    dut.program_counter !== 32'h5B)
+                    $fatal(1, "MOV G6 failed: addr=%h data=%h pc=%h", dut.rf_write_addr, dut.rf_write_data, dut.program_counter);                                   
                 default: $fatal(1, "Unexpected RF write: addr=%h data=%h", dut.rf_write_addr, dut.rf_write_data);
             endcase
 
@@ -76,7 +82,7 @@ always @(posedge clk) begin
             if (mem_error !== 1'b0 || mem_write !== 1'b0)
                 $fatal(1, "Unexpected memory write/error at %08h", mem_addr);
             if (mem_ready) begin
-                expected_base = (fetch_count < 8) ? fetch_count * 13 : 32'h5b;
+                expected_base = (fetch_count < 9) ? fetch_count * 13 : 32'h68;
                 if (mem_addr !== expected_base + byte_index)
                     $fatal(1, "Fetch %0d byte %0d: expected %08h, got %08h", fetch_count, byte_index, expected_base + byte_index, mem_addr);
                 if (dut.program_counter !== expected_base)
@@ -107,20 +113,24 @@ initial begin
     load_instruction_to_memory(memory, next_addr, _SUM, 'h23, 'h02, 'h00);  // SUM G3, L2, L0
     load_instruction_to_memory(memory, next_addr, _LIM, 'h24, 40, 0);       // LIM G4, 40
     load_instruction_to_memory(memory, next_addr, _SUB, 'h25, 'h24, 'h00);  // SUB G5, G4, L0
+    load_instruction_to_memory(memory, next_addr, _MOV, 'h26, 'h25, 'h00);  // MOV G6, G5
     load_instruction_to_memory(memory, next_addr, _JMP, next_addr, 0, 0);   // JMP self (self-loop)
 
 	 repeat (4) @(negedge clk);
 		rst = 1'b0;
 
-    // The eighth fetch is JMP; two more fetches confirm two completed jumps.
-    wait (fetch_count >= 10);
+    // The ninth fetch is JMP; two more fetches confirm two completed jumps.
+    wait (fetch_count >= 11);
     @(negedge clk);
-    if (write_count != 6)
-        $fatal(1, "Expected 6 RF writes, got %0d", write_count);
-    if (dut.program_counter !== (next_addr - 32'hd))
-        $fatal(1, "Expected final PC=%08h, got %08h", next_addr - 32'hd, dut.program_counter);
 
-    $display("ALL CPU TESTS PASSED (6 RF writes, 10 fetches, 2 jumps)");
+    if (write_count != 7)
+        $fatal(1, "Expected 7 RF writes, got %0d", write_count);
+
+    if (dut.program_counter !== (next_addr - 32'hd))
+        $fatal(1, "Expected final PC=%08h, got %08h",
+            next_addr - 32'hd, dut.program_counter);
+
+    $display("ALL CPU TESTS PASSED (7 RF writes, 11 fetches, 2 jumps)");
     $finish;
 end
 
