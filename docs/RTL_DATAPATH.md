@@ -91,7 +91,9 @@ Istanze: `pc` (emcu_pc), `instr_dec` (emcu_instr_dec), `register_file` (emcu_rf)
 | `op3_All` | 32 | instr_dec.op3_All | cpu_controller.op3_All; MUX indirizzi RF (bit [5:0]); debugger.op3 | Byte 9–12, operando completo. |
 | `rf_write_enable` | 1 | cpu_controller.store_rf | register_file.wr_en | Impulso CU; scrittura al fronte successivo. |
 | `rf_write_addr` | 6 | cpu_controller.store_rf_register | register_file.wr_addr | Indice 6 bit, OP1[5:0] nei write-back implementati. |
-| `rf_write_data` | 32 | cpu_controller.store_rf_value | register_file.wr_data | Valore immediato, risultato ALU oppure dato letto. |
+| `rf_write_data_ctrl` | 32 | cpu_controller.store_rf_value |  — | Valore immediato, risultato ALU, dato letto da memoria o registro. |
+| `store_rf_source`| 1 | cpu_controller.store_rf_source | MUX RF1 | Impulso CU; indica di prelevare il dato in ingresso a RF da RF stesso,  |
+| `rf_write_data` | 32 | MUX store_rf_source ? rf_read_data_1 : rf_write_data_ctrl | register_file.wr_data | Valore immediato, risultato ALU, dato letto da memoria o dato letto da registro. |
 | `rf_read_addr_1` | 6 | MUX RF 1 | register_file.rd_addr_1 | — |
 | `rf_read_addr_2` | 6 | MUX RF 2 | register_file.rd_addr_2 | — |
 | `rf_read_data_1` | 32 | register_file.rd_data_1 | alu.operand_1_rf; MUX jump_destination; mem_address_to_access | Valore letto asincrono, condiviso da ALU, memoria e JRG. |
@@ -317,6 +319,7 @@ DIV usa sottrazioni ripetute con scorciatoie per operandi uguali non nulli e div
 | --- | --- | --- | --- | --- |
 | NOP | — | CU → increment_pc → PC | PC + 13 | EXECUTE → WR_BACK → FETCH |
 | LIM | OP1 indice, OP2 immediato | Decoder → CU → rf_write_data/addr/en → RF | RF[OP1] = OP2; PC + 13 | EXECUTE → WR_BACK → FETCH |
+| MOV | OP1 indice destinazione, OP2 indice sorgente | Decoder → CU → rf_write_data/addr/en/source → RF | RF[OP1] = RF[OP2]; PC + 13 | EXECUTE → WR_BACK → FETCH | 
 | SUM/SUB/MUL/DIV/SHL/SHR | RF[OP2], RF[OP3] | RF → ALU → alu_result → CU → RF | RF[OP1] = risultato; PC + 13 | EXECUTE → ALU_WAIT → WR_BACK → FETCH |
 | JMP | OP1 immediato | Decoder → CU → ctrl_load_address_immediate_value → MUX PC | PC = OP1 | EXECUTE → WR_BACK → FETCH |
 | JRG | RF[OP1] | CU selettore RF1=0 → RF → rf_read_data_1 → MUX PC | PC = RF[OP1] | EXECUTE → WR_BACK → FETCH |
