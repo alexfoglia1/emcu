@@ -49,9 +49,6 @@ lim _CR 13
 lim _SP 32
 
     sby UART_TX_REG _E
-    sby UART_TX_REG _A
-    sby UART_TX_REG _S
-    sby UART_TX_REG _Y
     sby UART_TX_REG _M
     sby UART_TX_REG _C
     sby UART_TX_REG _U

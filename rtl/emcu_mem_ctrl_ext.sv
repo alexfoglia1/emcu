@@ -10,7 +10,7 @@ module emcu_ram(input logic clk,
     logic [7:0] memory [0:65535];
 
     initial begin
-        $readmemh("test_binaries/bootloader.bin.hex", memory); 
+        $readmemh("test_binaries/bootloader.hex", memory); 
     end
 
     always @(posedge clk) begin
