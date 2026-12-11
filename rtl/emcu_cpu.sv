@@ -1058,7 +1058,9 @@ module emcu_cpu(
 
 	emcu_cpu_dbg debugger(.clk(clk), .rst(rst), .fault(cpu_fault), .program_counter(program_counter), .opcode(opcode), .op1(op1_All), .op2(op2_All), .op3(op3_All),
 							   .alu_error(alu_error), .alu_busy(alu_busy), .mem_error(mem_internal_error), .mem_busy(mem_busy), .rxd(debug_rxd), .txd(debug_txd),
-							   .halt_request(dbg_halt_request), .step_request(dbg_step_request), .continue_request(dbg_continue_request));
+							   .halt_request(dbg_halt_request), .step_request(dbg_step_request), .continue_request(dbg_continue_request),
+							   .rf_read_data_1(rf_read_data_1), .rf_read_data_2(rf_read_data_2)
+							   );
 
 	logic [7:0] dig1;
 	logic [7:0] dig2;

@@ -17,6 +17,10 @@ module emcu_cpu_dbg(input wire clk,
                          output logic halt_request,
                          output logic step_request,
                          output logic continue_request,
+                         
+                         /** Messaggi binari da propagare alla UART **/
+                         input logic [31:0] rf_read_data_1,
+                         input logic [31:0] rf_read_data_2,
 
                          /** Debug UART **/
                          input logic rxd,
@@ -37,7 +41,7 @@ module emcu_cpu_dbg(input wire clk,
     localparam int LABEL_WIDTH = $bits(S_PC);
     localparam int N_FIELDS = 9;
 
-    typedef enum logic [2:0] {
+    typedef enum logic [3:0] {
         IDLE,
         TX_HEADER,
         TX_LABEL,
@@ -45,7 +49,14 @@ module emcu_cpu_dbg(input wire clk,
         TX_CR,
         TX_LF,
         DONE,
-        ECHO
+        ECHO,
+        DUMP_PC,
+        DUMP_OPCODE,
+        DUMP_OPERAND_1,
+        DUMP_OPERAND_2,
+        DUMP_OPERAND_3,
+        DUMP_RF_READ_DATA_1,
+        DUMP_RF_READ_DATA_2
     } debug_state;
 
     debug_state state;
@@ -224,12 +235,107 @@ module emcu_cpu_dbg(input wire clk,
                                     continue_request <= 1'b1;
                                     state <= ECHO;
                                 end
+                                8'h70: begin /** 'p' **/ 
+                                    state <= DUMP_PC;
+                                    tx_bytes <= 8'h0;
+                                end
                                 default: state <= IDLE; // Inutile ma mettiamo il default daei
                                 endcase
                             end
                         end
                     end
                 end
+                DUMP_PC: begin
+                if (uart_available) begin
+                    write_uart <= 1'b1;
+                    tx_byte <= program_counter[$bits(program_counter) - 1 - tx_bytes * 8 -: 8];
+                    
+                    if (tx_bytes == 8'h3) begin
+                        tx_bytes <= 8'h0;
+                        state <= DUMP_OPCODE;
+                    end
+                    else begin
+                        tx_bytes <= tx_bytes + 8'd1;
+                    end
+                end
+                end
+                DUMP_OPCODE: begin
+                if (uart_available) begin
+                    write_uart <= 1'b1;
+                    tx_byte <= opcode;
+                    state <= DUMP_OPERAND_1;
+                end
+                end
+                DUMP_OPERAND_1: begin
+                if (uart_available) begin                    
+                    write_uart <= 1'b1;
+                    
+                    tx_byte <= op1[$bits(op1) - 1 - tx_bytes * 8 -: 8];
+                    if (tx_bytes == 8'h3) begin
+                        tx_bytes <= 8'h0;
+                        state <= DUMP_OPERAND_2;
+                    end
+                        else begin
+                            tx_bytes <= tx_bytes + 8'd1;
+                        end                    
+                end
+                end
+                DUMP_OPERAND_2: begin
+                if (uart_available) begin
+                    write_uart <= 1'b1;
+                    
+                    tx_byte <= op2[$bits(op2) - 1 - tx_bytes * 8 -: 8];
+                    if (tx_bytes == 8'h3) begin
+                        tx_bytes <= 8'h0;
+                        state <= DUMP_OPERAND_3;
+                    end
+                        else begin
+                            tx_bytes <= tx_bytes + 8'd1;
+                        end                    
+                end
+                end    
+                DUMP_OPERAND_3: begin
+                if (uart_available) begin
+                    write_uart <= 1'b1;
+                    
+                    tx_byte <= op3[$bits(op3) - 1 - tx_bytes * 8 -: 8];
+                    if (tx_bytes == 8'h3) begin
+                        tx_bytes <= 8'h0;
+                        state <= DUMP_RF_READ_DATA_1;
+                    end
+                        else begin
+                            tx_bytes <= tx_bytes + 8'd1;
+                        end                    
+                end
+                end
+                DUMP_RF_READ_DATA_1: begin
+                if (uart_available) begin
+                    write_uart <= 1'b1;
+                    
+                    tx_byte <= rf_read_data_1[$bits(rf_read_data_1) - 1 - tx_bytes * 8 -: 8];
+                    if (tx_bytes == 8'h3) begin
+                        tx_bytes <= 8'h0;
+                        state <= DUMP_RF_READ_DATA_2;
+                    end
+                        else begin
+                            tx_bytes <= tx_bytes + 8'd1;
+                        end                    
+                end
+                end
+                DUMP_RF_READ_DATA_2: begin
+                if (uart_available) begin
+                    write_uart <= 1'b1;
+                    
+                    tx_byte <= rf_read_data_2[$bits(rf_read_data_2) - 1 - tx_bytes * 8 -: 8];
+                    if (tx_bytes == 8'h3) begin
+                        tx_bytes <= 8'h0;
+                        state <= IDLE;
+                    end
+                    else begin
+                        tx_bytes <= tx_bytes + 8'd1;
+                    end   
+                end
+                end                                                                
                 TX_HEADER: begin
                     if (uart_available) begin
                         write_uart <= 1'b1;
