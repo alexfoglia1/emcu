@@ -571,11 +571,14 @@ module emcu_cpu_control(input logic clk,										// Clock da esterno
 						output logic[31:0] store_rf_value,						// Dirà alla CPU quale valore o lettura da registro salvare nel registro da aggiornare
 						output logic store_rf_source,							// Dirà alla CPU se store_rf_value è da considerarsi fornito da logica di controllo (memoria o ALU) oppure è un valore da leggere in RF
 
-						output logic fault										// Comunica alla CPU di trovarsi in FAULT
+						output logic fault,										// Comunica alla CPU di trovarsi in FAULT
+						input logic halt_request,								// La CPU mi ha detto se il debugger ha comandato "halt"
+						input logic step_request,								// La CPU mi ha detto se il debugger ha comandato "step"
+						input logic continue_request							// La CPU mi ha detto se il debugger ha comandato "continue"
 						);
 
 	import emcu_isa_pkg::*;						
-	typedef enum logic [2:0] {
+	typedef enum logic [3:0] {
     FETCH, 		  //3'b000
 	FETCH_WAIT,	  //3'b001 Questo stato mi serve per de-asserire enable_mem in quanto è un impulso dato a CPU
     DECODE,		  //3'b010
@@ -583,11 +586,24 @@ module emcu_cpu_control(input logic clk,										// Clock da esterno
 	ALU_WAIT,	  //3'b100 Questo stato mi serve per attendere che la ALU abbia finito la sua operazione
     WR_BACK, 	  //3'b101
 	WR_BACK_WAIT, //3'b110 Questo stato mi serve per de-asserire enable_mem in quanto è un impulso dato a CPU
-	FAULT 		  //3'b111 Questo stato comunica alla CPU di trovarsi in FAULT
+	FAULT, 		  //3'b111 Questo stato comunica alla CPU di trovarsi in FAULT
+
+	HALT
 	} cpu_ctrl_state_t;	
 
 	cpu_ctrl_state_t state;
 
+	logic single_step;
+	logic local_halt;
+
+	function automatic cpu_ctrl_state_t check_fetch_or_halt(input logic ss);
+		if (ss == 1'b1) begin
+			return HALT;
+		end
+		else begin
+			return FETCH;
+		end
+	endfunction
 
 	always_ff @(posedge clk)
 	begin
@@ -615,7 +631,8 @@ module emcu_cpu_control(input logic clk,										// Clock da esterno
 			rf_decrement_sp <= 1'b0;
 
 			fault <= 1'b0;
-			
+			single_step <= 1'b0;
+			local_halt <= 1'b0;
 			state <= FETCH;
 		end
 		else begin
@@ -632,17 +649,38 @@ module emcu_cpu_control(input logic clk,										// Clock da esterno
 			store_rf <= 1'b0;
 			rf_increment_sp <= 1'b0;
 			rf_decrement_sp <= 1'b0;
+
+			if (halt_request) begin
+				local_halt = 1'b1;
+			end
+			
 			case (state)
 			FAULT: begin
 				fault <= 1'b1; // Solo RST per uscire da qua...
 			end
+			HALT: begin
+				single_step <= 1'b0;				
+				if (continue_request) begin
+					state <= FETCH;
+				end
+				else if (step_request) begin
+					state <= FETCH;
+					single_step <= 1'b1;
+				end
+			end
 			FETCH : begin
-				if (!mem_busy && !mem_done) begin
-					enable_mem <= 1'b1;									// Sono in FETCH e memoria OK: dico a cpu di abilitare r/w da memoria per leggere l'istruzione corrente
-					mem_read_or_write <= 1'b1;							// Devo fare una FETCH, quindi metto 1 per dire alla CPU che la prossima operazione è una lettura
-					mem_operation_about_data_or_instruction <= 1'b0;	// Devo fare una FETCH, quindi metto 0 per dire alla CPU che la prossima operazione riguarda una istruzione (il prossimo segnale asserito renderà inutile questo e il precedente per la logica di controllo di memoria, che potrebbe cambiare e quindi mi tutelo)
-					mem_transfer_width <= 4'hd;							// Devo fare una FETCH, quindi dico alla CPU che la prossima transazione ha ampiezza 13 byte, pari a quella di una istruzione
-					state <= FETCH_WAIT;
+				if (local_halt) begin
+					local_halt <= 1'b0;
+					state <= HALT;
+				end
+				else begin
+					if (!mem_busy && !mem_done) begin
+						enable_mem <= 1'b1;									// Sono in FETCH e memoria OK: dico a cpu di abilitare r/w da memoria per leggere l'istruzione corrente
+						mem_read_or_write <= 1'b1;							// Devo fare una FETCH, quindi metto 1 per dire alla CPU che la prossima operazione è una lettura
+						mem_operation_about_data_or_instruction <= 1'b0;	// Devo fare una FETCH, quindi metto 0 per dire alla CPU che la prossima operazione riguarda una istruzione (il prossimo segnale asserito renderà inutile questo e il precedente per la logica di controllo di memoria, che potrebbe cambiare e quindi mi tutelo)
+						mem_transfer_width <= 4'hd;							// Devo fare una FETCH, quindi dico alla CPU che la prossima transazione ha ampiezza 13 byte, pari a quella di una istruzione
+						state <= FETCH_WAIT;
+					end
 				end
 			end
 			FETCH_WAIT : begin
@@ -706,7 +744,8 @@ module emcu_cpu_control(input logic clk,										// Clock da esterno
 				end
 			end
 			WR_BACK: begin
-				state <= FETCH;
+				state <= check_fetch_or_halt(single_step);
+
 				case (opcode)
 				_NOP : begin
 					cpu_increment_pc <= 1'b1;
@@ -849,7 +888,7 @@ module emcu_cpu_control(input logic clk,										// Clock da esterno
 						end
 						else if (mem_done) begin
 							cpu_increment_pc <= 1'b1;
-							state <= FETCH;
+							state <= check_fetch_or_halt(single_step);
 						end
 					end
 					_PSH : begin
@@ -860,7 +899,7 @@ module emcu_cpu_control(input logic clk,										// Clock da esterno
 							cpu_increment_pc <= 1'b1;
 							rf_increment_sp <= 1'b1;
 
-							state <= FETCH;
+							state <= check_fetch_or_halt(single_step);
 						end
 					end
 					_LBY, _LWD, _LLN : begin
@@ -873,7 +912,7 @@ module emcu_cpu_control(input logic clk,										// Clock da esterno
 							store_rf_value <= recv_from_mem;
 							
 							cpu_increment_pc <= 1'b1;
-							state <= FETCH;
+							state <= check_fetch_or_halt(single_step);
 						end
 					end
 					_POP: begin
@@ -886,7 +925,7 @@ module emcu_cpu_control(input logic clk,										// Clock da esterno
 							store_rf_value <= recv_from_mem;
 
 							cpu_increment_pc <= 1'b1;
-							state <= FETCH;
+							state <= check_fetch_or_halt(single_step);
 						end
 					end
 				endcase
@@ -946,7 +985,6 @@ module emcu_cpu(
 	logic increment_pc;
 	logic load_address_pc;
 	logic [31:0] jump_destination;
-
 /** CPU Wires to register_file **/
 	logic rf_write_enable;
 	logic rf_increment_sp;
@@ -966,10 +1004,13 @@ module emcu_cpu(
 	logic load_instruction_commanded_by_control;
 	logic ctrl_load_address_immediate;
 	logic[31:0] ctrl_load_address_immediate_value;
-	
 	logic ctrl_load_address_from_rf;
 	logic cpu_fault;
 	logic store_rf_source;
+/** CPU Wires to debugger **/
+	logic dbg_halt_request;
+	logic dbg_step_request;
+	logic dbg_continue_request;
 
 	emcu_pc pc(.clk(clk), .rst(rst), .increment(increment_pc), .load(load_address_pc), .address(jump_destination), .pc(program_counter));
 
@@ -1011,10 +1052,13 @@ module emcu_cpu(
 									.store_rf(rf_write_enable), .store_rf_register(rf_write_addr), .store_rf_value(rf_write_data_ctrl), .store_rf_source(store_rf_source),
 									.rf_increment_sp(rf_increment_sp), .rf_decrement_sp(rf_decrement_sp),
 									/** Fault signal **/
-									.fault(cpu_fault));
+									.fault(cpu_fault),
+									/** Debugger signals **/
+									.halt_request(dbg_halt_request), .step_request(dbg_step_request), .continue_request(dbg_continue_request));
 
 	emcu_cpu_dbg debugger(.clk(clk), .rst(rst), .fault(cpu_fault), .program_counter(program_counter), .opcode(opcode), .op1(op1_All), .op2(op2_All), .op3(op3_All),
-							   .alu_error(alu_error), .alu_busy(alu_busy), .mem_error(mem_internal_error), .mem_busy(mem_busy), .rxd(debug_rxd), .txd(debug_txd));
+							   .alu_error(alu_error), .alu_busy(alu_busy), .mem_error(mem_internal_error), .mem_busy(mem_busy), .rxd(debug_rxd), .txd(debug_txd),
+							   .halt_request(dbg_halt_request), .step_request(dbg_step_request), .continue_request(dbg_continue_request));
 
 	logic [7:0] dig1;
 	logic [7:0] dig2;

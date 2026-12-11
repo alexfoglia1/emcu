@@ -13,6 +13,11 @@ module emcu_cpu_dbg(input wire clk,
                          input logic mem_error,
                          input logic mem_busy,
 
+                         /** Comandi ricevuti da UART debug da propagare **/
+                         output logic halt_request,
+                         output logic step_request,
+                         output logic continue_request,
+
                          /** Debug UART **/
                          input logic rxd,
                          output logic txd);
@@ -39,7 +44,8 @@ module emcu_cpu_dbg(input wire clk,
         TX_VALUE,
         TX_CR,
         TX_LF,
-        DONE
+        DONE,
+        ECHO
     } debug_state;
 
     debug_state state;
@@ -65,14 +71,20 @@ module emcu_cpu_dbg(input wire clk,
     assign uart_available = (tx_fifo_len == 0) && !write_uart;
     assign field_value = snapshot[field_index];
 
+    logic en_rx;
+
+    logic [7:0] rx_byte;
+    logic [7:0] rx_fifo_len;
+    logic [7:0] last_rx_byte;
+
     emcu_uart uart(
         .clk(clk),
         .rst(rst),
-        .rx(1'b0),
+        .rx(en_rx),
         .tx(write_uart),
-        .rx_byte(),
+        .rx_byte(rx_byte),
         .tx_byte(tx_byte),
-        .uart_rx_fifo_len(),
+        .uart_rx_fifo_len(rx_fifo_len),
         .uart_tx_fifo_len(tx_fifo_len),
         .rxd(rxd),
         .txd(txd)
@@ -152,6 +164,11 @@ module emcu_cpu_dbg(input wire clk,
             tx_byte <= 8'h0;
             tx_bytes <= 8'h0;
             field_index <= 4'h0;
+            en_rx <= 1'b0;
+            halt_request <= 1'b0;
+            step_request <= 1'b0;
+            continue_request <= 1'b0;
+            last_rx_byte <= 8'h0;
 
             for (int i = 0; i < N_FIELDS; i++)
                 snapshot[i] <= 32'h0;
@@ -160,9 +177,12 @@ module emcu_cpu_dbg(input wire clk,
         end
         else begin
             write_uart <= 1'b0;
+            en_rx <= 1'b0;
+            halt_request <= 1'b0;
+            step_request <= 1'b0;
+            continue_request <= 1'b0;
 
             case (state)
-
                 IDLE: begin
                     if (fault) begin
                         /** Qui faccio la fotografia allo stato, in questo modo anche se dovessero essere deasseriti dei segnali (E NON DOVREBBE SUCCEDERE) comunque mando quelli che erano veri appena il fault è stato asserito **/
@@ -181,8 +201,35 @@ module emcu_cpu_dbg(input wire clk,
 
                         state <= TX_HEADER;
                     end
+                    else begin
+                        /** Try to receive a command **/
+                        if (rx_fifo_len > 0) begin
+                            last_rx_byte <= 8'h0;
+                            en_rx <= 1'b1;
+                        end
+                        else begin
+                            if (rx_byte != last_rx_byte) begin
+                                last_rx_byte <= rx_byte;
+                                
+                                case (rx_byte) 
+                                8'h68 : begin /** 'h' **/
+                                    halt_request <= 1'b1;
+                                    state <= ECHO;
+                                end
+                                8'h73: begin /** 's' **/
+                                    step_request <= 1'b1;
+                                    state <= ECHO;
+                                end
+                                8'h63: begin /** 'c' **/
+                                    continue_request <= 1'b1;
+                                    state <= ECHO;
+                                end
+                                default: state <= IDLE; // Inutile ma mettiamo il default daei
+                                endcase
+                            end
+                        end
+                    end
                 end
-
                 TX_HEADER: begin
                     if (uart_available) begin
                         write_uart <= 1'b1;
@@ -248,6 +295,13 @@ module emcu_cpu_dbg(input wire clk,
                             tx_bytes <= 8'h0;
                             state <= TX_LABEL;
                         end
+                    end
+                end
+                ECHO: begin
+                    if (uart_available) begin
+                        write_uart <= 1'b1;
+                        tx_byte <= rx_byte;
+                        state <= IDLE;
                     end
                 end
                 DONE: begin
