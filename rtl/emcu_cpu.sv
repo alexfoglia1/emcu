@@ -555,6 +555,7 @@ module emcu_cpu_control(input logic clk,										// Clock da esterno
 						output logic[3:0] mem_transfer_width,					// Dirà alla CPU quanti byte è larga la transazione di memoria
 						output logic[8:0] mem_transfer_addr_rf_register,		// Dirà alla CPU da quale registro prelevare l'indirizzo di destinazione della transazione in memoria 
 						output logic[8:0] mem_transfer_val_rf_register,			// Dirà alla CPU da quale registro prelevare il valore da trasferire in memoria 
+						output logic load_address_from_ivt,						// Dirà alla CPU se deve caricare un indirizzo puntato dall'Interrupt Vector Table
 						output logic cpu_increment_pc,							// Dirà alla CPU se deve incrementare il program counter
 						output logic cpu_set_pc_address,						// Dirà alla CPU se deve caricare un indirizzo nel program counter
 						output logic cpu_set_pc_address_rf,						// Dirà alla CPU se deve caricare un indirizzo nel program counter prelevandolo dal RF
@@ -577,7 +578,9 @@ module emcu_cpu_control(input logic clk,										// Clock da esterno
 						input logic continue_request							// La CPU mi ha detto se il debugger ha comandato "continue"
 						);
 
-	import emcu_isa_pkg::*;						
+	import emcu_isa_pkg::*;
+	import emcu_mem_pkg::*;
+
 	typedef enum logic [3:0] {
     FETCH, 		  //3'b000
 	FETCH_WAIT,	  //3'b001 Questo stato mi serve per de-asserire enable_mem in quanto è un impulso dato a CPU
@@ -619,6 +622,7 @@ module emcu_cpu_control(input logic clk,										// Clock da esterno
 			mem_transfer_val_rf_register <= 9'h0;
 			cpu_pc_address_value <= 32'h0;
 			cpu_load_instruction <= 1'b0;
+			load_address_from_ivt <= 1'b0;
 			enable_alu <= 1'b0;
 			rf_source_1_sel <= 2'h0;
 			rf_source_2_sel <= 2'h0;
@@ -644,6 +648,7 @@ module emcu_cpu_control(input logic clk,										// Clock da esterno
 			cpu_load_instruction <= 1'b0;
 			enable_alu <= 1'b0;
 			store_rf_source <= 1'b0;
+			load_address_from_ivt <= 1'b0;
 
 			//store_return_address <= 1'b0;
 			store_rf <= 1'b0;
@@ -699,7 +704,7 @@ module emcu_cpu_control(input logic clk,										// Clock da esterno
 			end
 			EXECUTE: begin
 				case (opcode)
-				_NOP, _LIM, _JMP, _JRG, _JAL, _RET, _MOV: begin
+				_NOP, _LIM, _JMP, _JRG, _JAL, _RET, _MOV, _INT: begin
 					state <= WR_BACK;
 				end
 				_SBY, _LBY, _SWD, _LWD, _SLN, _LLN, _PSH, _POP: begin
@@ -764,6 +769,15 @@ module emcu_cpu_control(input logic clk,										// Clock da esterno
 					store_rf <= 1'b1;
 					store_rf_register <= 9'h40;
 					store_rf_value <= program_counter + 32'hd;
+				end
+				_INT : begin
+					enable_mem <= 1'b1;
+					mem_operation_about_data_or_instruction <= 1'b1;
+					mem_transfer_width <= 4'h4;
+					mem_read_or_write <= 1'b1;
+					load_address_from_ivt <= 1'b1;
+
+					state <= WR_BACK_WAIT;					
 				end
 				_RET: begin
 					cpu_set_pc_address_rf <= 1'b1;
@@ -915,6 +929,20 @@ module emcu_cpu_control(input logic clk,										// Clock da esterno
 							state <= check_fetch_or_halt(single_step);
 						end
 					end
+					_INT : begin
+						if (mem_err) begin
+							state <= FAULT;
+						end
+						else if (mem_done) begin
+							cpu_set_pc_address <= 1'b1;
+							cpu_pc_address_value <= recv_from_mem;
+							store_rf <= 1'b1;
+							store_rf_register <= 9'h40;
+							store_rf_value <= program_counter + 32'hd;
+							
+							state <= check_fetch_or_halt(single_step);
+						end
+					end
 					_POP: begin
 						if (mem_err) begin
 							state <= FAULT;
@@ -1007,10 +1035,13 @@ module emcu_cpu(
 	logic ctrl_load_address_from_rf;
 	logic cpu_fault;
 	logic store_rf_source;
+	logic load_address_from_ivt;
 /** CPU Wires to debugger **/
 	logic dbg_halt_request;
 	logic dbg_step_request;
 	logic dbg_continue_request;
+
+	import emcu_mem_pkg::*;
 
 	emcu_pc pc(.clk(clk), .rst(rst), .increment(increment_pc), .load(load_address_pc), .address(jump_destination), .pc(program_counter));
 
@@ -1041,6 +1072,7 @@ module emcu_cpu(
 									.mem_err(mem_internal_error), .opcode(opcode),
 									.mem_read_or_write(mem_read_or_write), .mem_operation_about_data_or_instruction(mem_operation_about_data_or_instruction),
 									.mem_transfer_width(mem_transfer_width), .mem_transfer_addr_rf_register(rf_read_addr_1_ff), .mem_transfer_val_rf_register(rf_read_addr_2_ff),
+									.load_address_from_ivt(load_address_from_ivt),
 									/** Alu signals **/
 									.alu_busy(alu_busy), .alu_done(alu_done), .last_alu_result(alu_result), .enable_alu(alu_enable), 
 									.op1_All(op1_All), .op2_All(op2_All), .op3_All(op3_All),
@@ -1109,6 +1141,12 @@ module emcu_cpu(
 					default: rf_read_addr_2 = 9'h0;
 				endcase
 			end
+		end
+		else if (load_address_from_ivt) begin
+			rf_read_addr_1 = rf_read_addr_1_ff;
+			rf_read_addr_2 = rf_read_addr_2_ff;
+			mem_address_to_access = MEM_ADDR_IVT_BASE + {22'b0, op1_All[7:0], 2'b00};
+			mem_data_to_write = rf_read_data_2; // Non c'è problemi, non è una write questa
 		end
 		else begin
 			rf_read_addr_1 = rf_read_addr_1_ff;

@@ -4,6 +4,6 @@
 lim fp 12840
 lim l10 prompt
 psh l10
-jal 8205
+int 0
 done:
 jmp done

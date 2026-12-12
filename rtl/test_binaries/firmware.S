@@ -1,4 +1,8 @@
-.text: base 8192
+.text: base 1000h
+lim l0 IVT(0)
+lim l1 printf
+sln l0 l1
+
 jmp 0
 
 printf:

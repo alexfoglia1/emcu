@@ -38,6 +38,8 @@ module emcu_mem_ctrl_ext(input logic mem_clk,
                          output logic mem_error,
                          output logic uart_txd,
                          input  logic uart_rxd);
+    import emcu_mem_pkg::*;
+
     typedef enum logic[2:0]
     {  
         WAIT_MMAP,
@@ -104,15 +106,15 @@ module emcu_mem_ctrl_ext(input logic mem_clk,
             READ_MMAP: begin
                 state <= READY;
                 case (mmap_addr_to_read)
-                32'h10000: begin
+                MMAP_ADDR_UART_IO: begin
                     mem_ready <= 1'b1;
                     mem_rdata <= uart_rx_byte;
                 end
-                32'h10001: begin
+                MMAP_ADDR_UART_RXLEN: begin
                     mem_ready <= 1'b1;
                     mem_rdata <= uart_rx_fifo_len;
                 end
-                32'h10002: begin
+                MMAP_ADDR_UART_TXLEN: begin
                     mem_ready <= 1'b1;
                     mem_rdata <= uart_tx_fifo_len;
                 end
