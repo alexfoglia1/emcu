@@ -10,3 +10,6 @@
 [submodule "debugger"]
 	path = debugger
 	url = git@github.com:alexfoglia1/emcu_debugger.git
+[submodule "compiler"]
+	path = compiler
+	url = git@github.com:alexfoglia1/emcu_compiler.git
