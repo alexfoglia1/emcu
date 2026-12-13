@@ -48,6 +48,7 @@ lim _NL 10
 lim _CR 13
 lim _SP 32
 
+start_boot:
     sby UART_TX_REG _E
     sby UART_TX_REG _M
     sby UART_TX_REG _C

@@ -48,6 +48,7 @@ lim g26 10
 lim g27 13
 lim g28 32
 
+start_boot:
     sby l0 g4
     sby l0 g12
     sby l0 g2
