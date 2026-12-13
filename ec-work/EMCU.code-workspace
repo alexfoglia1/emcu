@@ -1,0 +1,12 @@
+{
+    "folders": [
+        { "path": "." }
+    ],
+    "settings": {
+        "window.title": "EMCU eC — ${activeEditorShort}${dirty}",
+        "files.associations": {
+            "*.ec": "c",
+            "*.S": "asm"
+        }
+    }
+}

@@ -1,0 +1,14 @@
+{
+    "files.associations": {
+        "*.ec": "c"
+    },
+    "[c]": {
+        "editor.tabSize": 4,
+        "editor.insertSpaces": true
+    },
+    "C_Cpp.default.cStandard": "c17",
+    "C_Cpp.default.forcedInclude": ["${workspaceFolder}/tools/ec-editor.h"],
+    "C_Cpp.default.defines": ["EMCU_EDITOR=1"],
+    "C_Cpp.default.includePath": ["${workspaceFolder}/tools"],
+    "C_Cpp.codeAnalysis.runAutomatically": false
+}

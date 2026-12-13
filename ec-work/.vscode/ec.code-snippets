@@ -1,0 +1,22 @@
+{
+    "eC main": {
+        "scope": "c",
+        "prefix": "ecmain",
+        "body": ["void main()", "{", "    $0", "}"]
+    },
+    "eC register ISR": {
+        "scope": "c",
+        "prefix": "ecisr",
+        "body": ["__register_isr(${1:0}, ${2:handler});$0"]
+    },
+    "eC interrupt": {
+        "scope": "c",
+        "prefix": "ecint",
+        "body": ["__int(${1:0}${2:, arg})$0"]
+    },
+    "eC memory mapped register": {
+        "scope": "c",
+        "prefix": "ecmmio",
+        "body": ["(*(volatile ${1:uint8_t}*)${2:0x10000})$0"]
+    }
+}
