@@ -91,6 +91,7 @@ module emcu_cpu_dbg(input wire clk,
     logic [7:0] rx_byte;
     logic [7:0] rx_fifo_len;
     logic [7:0] last_rx_byte;
+	 logic fault_dumped;
 
     emcu_uart uart(
         .clk(clk),
@@ -184,6 +185,7 @@ module emcu_cpu_dbg(input wire clk,
             step_request <= 1'b0;
             continue_request <= 1'b0;
             last_rx_byte <= 8'h0;
+				fault_dumped <= 1'b0;
 
             for (int i = 0; i < N_FIELDS; i++)
                 snapshot[i] <= 32'h0;
@@ -199,7 +201,7 @@ module emcu_cpu_dbg(input wire clk,
 
             case (state)
                 IDLE: begin
-                    if (fault) begin
+                    if (fault && !fault_dumped) begin
                         /** Qui faccio la fotografia allo stato, in questo modo anche se dovessero essere deasseriti dei segnali (E NON DOVREBBE SUCCEDERE) comunque mando quelli che erano veri appena il fault è stato asserito **/
                         snapshot[0] <= program_counter;
                         snapshot[1] <= {24'h0, opcode};
@@ -213,6 +215,7 @@ module emcu_cpu_dbg(input wire clk,
 
                         tx_bytes <= 8'h0;
                         field_index <= 4'h0;
+								fault_dumped <= 1'b1;
 
                         state <= TX_HEADER;
                     end
@@ -248,7 +251,7 @@ module emcu_cpu_dbg(input wire clk,
                             end
                         end
                     end
-                end
+					 end
                 DUMP_PC: begin
                     if (uart_available) begin
                         write_uart <= 1'b1;
@@ -431,7 +434,7 @@ module emcu_cpu_dbg(input wire clk,
                     end
                 end
                 DONE: begin
-                    state <= DONE;
+                    state <= IDLE;
                 end
                 default: begin
                     state <= IDLE;

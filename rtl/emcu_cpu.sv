@@ -79,10 +79,12 @@ module emcu_rf(input wire clk,
 			   output logic[31:0] rd_data_2);
 
 	logic [31:0] registers [63:0];
+	logic [29:0] sp_internal;
 	logic [31:0] stack_pointer;
 	logic [31:0] frame_pointer;
 	logic [31:0] return_address;
 
+	assign stack_pointer = {sp_internal, 2'b00};
 	always_comb begin
 		if (rd_addr_1 < 64) begin
 			rd_data_1 = registers[rd_addr_1];
@@ -118,7 +120,7 @@ module emcu_rf(input wire clk,
 			for (int i = 0; i < 64; i = i + 1) begin
 				registers[i] <= 32'h0;
 			end
-			stack_pointer <= 32'h0;
+			sp_internal <= 30'h0;
 			frame_pointer <= 32'h0;
 			return_address <= 32'h0;
 		end
@@ -135,9 +137,9 @@ module emcu_rf(input wire clk,
 			end
 
 			if (increment_sp && !decrement_sp)
-				stack_pointer <= stack_pointer + 32'h4;
+				 sp_internal <= sp_internal + 30'h1;
 			else if (decrement_sp && !increment_sp)
-				stack_pointer <= stack_pointer - 32'h4;
+				 sp_internal <= sp_internal - 30'h1;
 		end
 	end
 endmodule
@@ -981,6 +983,8 @@ module emcu_cpu(
 	output logic debug_txd,
 	input logic debug_rxd);
 
+	import emcu_isa_pkg::*;
+	
 /** CPU internal registers **/
 	logic [103:0] instruction_register;
 	logic [31:0] program_counter;
@@ -1117,7 +1121,14 @@ module emcu_cpu(
 	end
 
 	always_comb begin
-		if (mem_enable == 1'b0) begin
+		if (cpu_fault && (opcode == _SBY || opcode == _SWD || opcode == _SLN)) begin
+			/* Debuggino in caso di scritture del cazzo, così dumpo gli operand reali nel debugger :) **/
+			 rf_read_addr_1 = op1_All[5:0];
+			 rf_read_addr_2 = op2_All[5:0];
+			 mem_address_to_access = 32'h0;
+			 mem_data_to_write = 32'h0;
+		end
+		else if (mem_enable == 1'b0) begin
 			mem_address_to_access = 32'h0; // In questo caso non mi interessa sapere l'indirizzo a cui voglio accedere, non ci voglio accedere
 			mem_data_to_write = 32'h0; // Come sopra
 			
