@@ -5,7 +5,7 @@ lim g29 4096
 lim g28 1
 lim g27 0
 lim g26 2147483648
-lim g25 7476
+lim g25 8074
 jal ecFn4
 ecDone:
 jmp 0
@@ -199,6 +199,10 @@ lim l4 8
 sum g30 g30 l4
 ret
 ecFn4:
+lim l4 4
+jlt ecStackFault g30 l4
+sub g30 g30 l4
+jlt ecStackFault g30 g25
 jeq ecStackFault g29 g27
 sub g29 g29 g28
 psh ra
@@ -214,9 +218,53 @@ sln l0 l1
 lim l0 IVT(3)
 lim l1 fwISR3
 sln l0 l1
+lim l0 256
+mov l2 g30
+sln l2 l0
+ecL13:
+mov l2 g30
+lln l0 l2
+jeq ecL14 l0 g27
+mov l2 g30
+lln l0 l2
+sub l0 l0 g28
+sln l2 l0
+lim l0 4026925056
+jeq ecStackFault g29 g27
+sub g29 g29 g28
+psh l0
+mov l2 g30
+lln l0 l2
+pop l1
+sum g29 g29 g28
+lim l4 1
+shl l0 l0 l4
+jal ecUAdd
+mov l2 l0
+jeq ecStackFault g29 g27
+sub g29 g29 g28
+psh l2
+mov l2 g30
+lln l0 l2
+jeq ecStackFault g29 g27
+sub g29 g29 g28
+psh l0
+lim l0 16
+pop l1
+sum g29 g29 g28
+mul l0 l1 l0
+lim l4 65535
+and l0 l0 l4
+pop l2
+sum g29 g29 g28
+swd l2 l0
+jmp ecL13
+ecL14:
 ecL12:
 pop ra
 sum g29 g29 g28
+lim l4 4
+sum g30 g30 l4
 ret
 ecUAdd:
 lim l4 65535
@@ -272,7 +320,7 @@ psh g27
 psh g28
 psh g29
 psh g30
-lim g25 7476
+lim g25 8074
 lim g26 2147483648
 lim g27 0
 lim g28 1

@@ -4,6 +4,10 @@
 #define GETCHAR 1
 #define PRINT_TWO 2
 #define PUTCHAR 3
+#define MEM_ADDR_VRAM_BASE 0xF0040000
+#define MEM_ADDR_VRAM_END  0xF0052BFF
+#define MEM_ADDR_PALETTE_BASE 0xF0060000
+#define MEM_ADDR_PALETTE_END 0xF00601FF
 
 void putchar(char c)
 {
@@ -35,4 +39,12 @@ void main()
     __register_isr(GETCHAR, getchar);
     __register_isr(PRINT_TWO, print_two);
     __register_isr(PUTCHAR, putchar);
+
+    int i = 256;
+
+    while (i)
+    {
+        --i;
+        *((volatile uint16_t*)MEM_ADDR_PALETTE_BASE + i) = i * 16;
+    }
 }
