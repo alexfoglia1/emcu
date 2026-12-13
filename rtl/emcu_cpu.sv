@@ -718,7 +718,8 @@ module emcu_cpu_control(input logic clk,										// Clock da esterno
 						state <= WR_BACK;
 					end
 				end
-				_SUM, _SUB, _MUL, _DIV, _SHL, _SHR: begin
+				_SUM, _SUB, _MUL, _DIV, _SHL, _SHR, _AND, _ORR, _XOR, _NOR, _NND:
+				begin
 					if (alu_busy) begin
 						state <= EXECUTE;
 					end
@@ -805,7 +806,7 @@ module emcu_cpu_control(input logic clk,										// Clock da esterno
 					store_rf_register <= op1_All[8:0]; // lim può vedere tutti e 9 i bit dei registri perchè puoi fare lim fp <indirizzo>
 					store_rf_value <= op2_All;
 				end
-				_SUM, _SUB, _MUL, _DIV, _SHL, _SHR : begin
+				_SUM, _SUB, _MUL, _DIV, _SHL, _SHR, _AND, _ORR, _XOR, _NOR, _NND: begin
 					cpu_increment_pc <= 1'b1;
 					store_rf <= 1'b1;
 					store_rf_register <= op1_All[5:0];
@@ -939,7 +940,7 @@ module emcu_cpu_control(input logic clk,										// Clock da esterno
 							store_rf <= 1'b1;
 							store_rf_register <= 9'h40;
 							store_rf_value <= program_counter + 32'hd;
-							
+
 							state <= check_fetch_or_halt(single_step);
 						end
 					end
