@@ -24,3 +24,7 @@ transcript
 *.qws
 *.qdf
 *.qdf.backup
+
+# ec-work generated files
+/out/
+__pycache__/
