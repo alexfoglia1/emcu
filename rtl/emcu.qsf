@@ -120,6 +120,31 @@ set_location_assignment PIN_D19 -to to_display[3][5]
 set_location_assignment PIN_E17 -to to_display[3][6]
 set_location_assignment PIN_D22 -to to_display[3][7]
 
+# PSX Controller - GPIO JP1
+
+# DATA - MISO - GPIO[28] - JP1 pin 33
+set_location_assignment PIN_AA6 -to psx_data
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to psx_data
+
+# CMD - MOSI - GPIO[26] - JP1 pin 31
+set_location_assignment PIN_AA7 -to psx_cmd
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to psx_cmd
+
+# ATT - CS_n - GPIO[30] - JP1 pin 35
+set_location_assignment PIN_AA5 -to psx_att
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to psx_att
+
+# CLK - SCLK - GPIO[34] - JP1 pin 39
+set_location_assignment PIN_AB2 -to psx_sclk
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to psx_sclk
+
+# ACK - GPIO[32] - JP1 pin 37
+set_location_assignment PIN_AB3 -to psx_ack
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to psx_ack
+
+set_instance_assignment -name WEAK_PULL_UP_RESISTOR ON -to psx_data
+set_instance_assignment -name WEAK_PULL_UP_RESISTOR ON -to psx_ack
+
 # Electrical standard
 set_global_assignment -name PARTITION_NETLIST_TYPE SOURCE -section_id Top
 set_global_assignment -name PARTITION_FITTER_PRESERVATION_LEVEL PLACEMENT_AND_ROUTING -section_id Top
@@ -211,15 +236,6 @@ set_global_assignment -name EDA_TEST_BENCH_FILE tb/tests/emcu_soc_echo_tb.sv -se
 set_global_assignment -name EDA_TEST_BENCH_FILE emcu_isa_pkg.sv -section_id emcu_dbg_tb
 set_global_assignment -name EDA_TEST_BENCH_FILE tb/emcu_tb_pkg.sv -section_id emcu_dbg_tb
 set_global_assignment -name EDA_TEST_BENCH_FILE tb/tests/emcu_dbg_tb.sv -section_id emcu_dbg_tb
-set_global_assignment -name SYSTEMVERILOG_FILE emcu_mem_pkg.sv
-set_global_assignment -name SYSTEMVERILOG_FILE emcu_isa_pkg.sv
-set_global_assignment -name SYSTEMVERILOG_FILE emcu_cpu_dbg.sv
-set_global_assignment -name SDC_FILE emcu.sdc
-set_global_assignment -name SYSTEMVERILOG_FILE emcu_cpu.sv
-set_global_assignment -name SYSTEMVERILOG_FILE emcu_mem_ctrl_ext.sv
-set_global_assignment -name SYSTEMVERILOG_FILE emcu_uart.sv
-set_global_assignment -name SYSTEMVERILOG_FILE emcu_vga_ctrl.sv
-set_global_assignment -name SYSTEMVERILOG_FILE emcu_soc.sv
 set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to vga_vsync
 set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to vga_r[0]
 set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to vga_r[1]
@@ -251,4 +267,15 @@ set_location_assignment PIN_P1 -to vga_b[0]
 set_location_assignment PIN_T1 -to vga_b[1]
 set_location_assignment PIN_P4 -to vga_b[2]
 set_location_assignment PIN_N2 -to vga_b[3]
+set_global_assignment -name SYSTEMVERILOG_FILE emcu_mem_pkg.sv
+set_global_assignment -name SYSTEMVERILOG_FILE emcu_isa_pkg.sv
+set_global_assignment -name SYSTEMVERILOG_FILE emcu_cpu_dbg.sv
+set_global_assignment -name SDC_FILE emcu.sdc
+set_global_assignment -name SYSTEMVERILOG_FILE emcu_cpu.sv
+set_global_assignment -name SYSTEMVERILOG_FILE emcu_ticks_counter.sv
+set_global_assignment -name SYSTEMVERILOG_FILE emcu_mem_ctrl_ext.sv
+set_global_assignment -name SYSTEMVERILOG_FILE emcu_uart.sv
+set_global_assignment -name SYSTEMVERILOG_FILE emcu_vga_ctrl.sv
+set_global_assignment -name SYSTEMVERILOG_FILE emcu_psx_pad_controller.sv
+set_global_assignment -name SYSTEMVERILOG_FILE emcu_soc.sv
 set_instance_assignment -name PARTITION_HIERARCHY root_partition -to | -section_id Top

@@ -12,7 +12,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 FIRMWARE = ROOT / "firmware" / "firmware.ec"
 BASE, APP = 0x1000, 0x2000
-ARGC = (1, 0, 1, 1)
+ARGC = (1, 0, 1, 0)
 
 
 def tool(name, variable, project):

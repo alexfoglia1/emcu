@@ -90,6 +90,9 @@ module emcu_mem_ctrl_ext(input logic mem_clk,
                          input logic [31:0] mem_addr,
                          input logic [7:0] mem_wdata,
 
+                         input logic [31:0] ticks_count,
+                         output logic rd_ticks,
+
                          input logic [16:0] vga_vram_address,
                          output logic [11:0] vga_palette_color_out,
                          output logic [7:0] mem_rdata,
@@ -97,7 +100,11 @@ module emcu_mem_ctrl_ext(input logic mem_clk,
                          output logic mem_ready,
                          output logic mem_error,
                          output logic uart_txd,
-                         input  logic uart_rxd);
+                         input  logic uart_rxd,
+                         
+                         input logic [15:0] pad_buttons,
+                         input logic pad_present);
+
     import emcu_mem_pkg::*;
 
     typedef enum logic[4:0]
@@ -165,6 +172,7 @@ module emcu_mem_ctrl_ext(input logic mem_clk,
             mem_error <= 1'b0;
             uart_tx_request <= 1'b0;
             uart_rx_request <= 1'b0;
+            rd_ticks <= 1'b0;
             ram_wr_en <= 1'b0;
             ram_enable <= 1'b0;
             ram_wdata <= 8'h0;
@@ -186,6 +194,7 @@ module emcu_mem_ctrl_ext(input logic mem_clk,
             mem_error <= 1'b0;
             uart_tx_request <= 1'b0;
             uart_rx_request <= 1'b0;
+            rd_ticks <= 1'b0;
             ram_wr_en <= 1'b0;
             ram_enable <= 1'b0;
             vram_enable <= 1'b0;
@@ -220,10 +229,20 @@ module emcu_mem_ctrl_ext(input logic mem_clk,
                     mem_ready <= 1'b1;
                     mem_rdata <= uart_tx_fifo_len;
                 end
-					 default: begin
-						mem_ready <= 1'b1;
-						mem_rdata <= 8'h0; // Gli dico che ho letto zero, ma in read_mmap ci vado solo se il mmap_addr_to_read è h10000 h10001 o h10002
-					 end
+			    MMAP_ADDR_TICKS_CNT, MMAP_ADDR_TICKS_CNT + 32'h1, MMAP_ADDR_TICKS_CNT + 32'h2, MMAP_ADDR_TICKS_CNT + 32'h3: begin
+                    mem_ready <= 1'b1;
+                    case (mmap_addr_to_read[1:0])
+                        2'b00: mem_rdata <= ticks_count[7:0];
+                        2'b01: mem_rdata <= ticks_count[15:8];
+                        2'b10: mem_rdata <= ticks_count[23:16];
+                        2'b11: mem_rdata <= ticks_count[31:24];
+                        default: /** Impossible a succedere **/ mem_rdata <= 8'h0;
+                    endcase
+                end
+                default: begin
+					mem_ready <= 1'b1;
+					mem_rdata <= 8'h0; // Gli dico che ho letto zero, ma in read_mmap ci vado solo se il mmap_addr_to_read è h10000 h10001 h10002 o h20000
+				end
                 endcase
             end
             READ_RAM: begin
@@ -269,7 +288,30 @@ module emcu_mem_ctrl_ext(input logic mem_clk,
                     else if (mem_addr == MMAP_ADDR_UART_TXLEN && !mem_write) begin
                         state <= WAIT_MMAP;
                         mmap_addr_to_read <= mem_addr;
-                    end             
+                    end
+                    else if (mem_addr >= MMAP_ADDR_TICKS_CNT && mem_addr <= MMAP_ADDR_TICKS_CNT + 32'h3 && !mem_write) begin
+                        rd_ticks <= (mem_addr == MMAP_ADDR_TICKS_CNT);
+                        state <= WAIT_MMAP;
+                        mmap_addr_to_read <= mem_addr;
+                    end
+                    else if (mem_addr == MEM_ADDR_PSPAD_BASE && !mem_write) begin
+                        mem_ready <= 1'b1;
+                        if (pad_present) begin
+                            mem_rdata <= pad_buttons[7:0];
+                        end
+                        else begin
+                            mem_rdata <= 8'h0;
+                        end
+                    end
+                    else if (mem_addr == MEM_ADDR_PSPAD_BASE + 32'h1 && !mem_write) begin
+                        mem_ready <= 1'b1;
+                        if (pad_present) begin
+                            mem_rdata <= pad_buttons[15:8];
+                        end
+                        else begin
+                            mem_rdata <= 8'h0;
+                        end
+                    end               
                     else begin
                         if ((mem_addr > 32'hffff && !palette_access && !vram_access))
                         begin

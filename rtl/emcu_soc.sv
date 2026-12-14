@@ -17,7 +17,14 @@ module emcu_soc(
     output logic [3:0] vga_g,
     output logic [3:0] vga_b,
     output logic vga_hsync,
-    output logic vga_vsync
+    output logic vga_vsync,
+	 
+	 input  wire psx_data,
+	 input  wire psx_ack,
+
+	 output logic psx_cmd,
+	 output logic psx_att,
+	 output logic psx_sclk
 );
     logic [11:0] vga_rgb;
     logic [16:0] vga_vram_address;
@@ -32,6 +39,10 @@ module emcu_soc(
 
     logic rst_to_cpu;
     logic rst_to_mem;
+    logic ticks_rd_en;
+    logic [31:0] ticks;
+    logic [15:0] pad_buttons;
+    logic pad_present;
 
     assign rst_debug = rst;
 
@@ -48,19 +59,27 @@ module emcu_soc(
                  .debug_txd(debug_txd),
                  .debug_rxd(debug_rxd));
 
+    emcu_ticks_counter ticks_counter(.clk(clk), .rst(rst_to_mem), .rd_en(ticks_rd_en), .microseconds(ticks));
+
+    emcu_psx_pad_controller psx_pad(.clk(clk), .rst(rst_to_mem), .psx_data(psx_data), .psx_ack(psx_ack), .rd_data(pad_buttons), .connected(pad_present), .psx_att(psx_att), .psx_cmd(psx_cmd), .psx_sclk(psx_sclk));
+
     emcu_mem_ctrl_ext mem_ctrl(.mem_clk(clk),
                                .mem_rst(rst_to_mem),
                                .mem_req(mem_req),
                                .mem_write(mem_write),
                                .mem_addr(mem_addr),
                                .mem_wdata(mem_wdata),
+                               .ticks_count(ticks),
+                               .rd_ticks(ticks_rd_en),
                                .mem_rdata(mem_rdata),
                                .mem_ready(mem_ready),
                                .mem_error(mem_error),
                                .uart_txd(uart_txd),
                                .uart_rxd(uart_rxd),
                                .vga_palette_color_out(vga_rgb),
-                               .vga_vram_address(vga_vram_address));
+                               .vga_vram_address(vga_vram_address),
+                               .pad_present(pad_present),
+                               .pad_buttons(pad_buttons));
 
     emcu_vga_ctrl vga_ctrl(.clk(clk), .rst(rst_to_mem), .rgb(vga_rgb), .vram_addr(vga_vram_address), .vga_hsync(vga_hsync), .vga_vsync(vga_vsync), .pin_r(vga_r), .pin_g(vga_g), .pin_b(vga_b));
 

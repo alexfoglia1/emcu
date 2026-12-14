@@ -5,7 +5,9 @@
 #define LEFT 0x01010101
 #define RIGHT 0x02020202
 #define BALL 0x03030303
-#define DELAY 900
+#define GET_TICKS 3
+#define STEP_US 20000
+#define SERVE_US 650000
 
 void tx(char c)
 {
@@ -60,28 +62,36 @@ void main()
     int b = 104;
     int x = 160;
     int y = 124;
-    int dx = 4;
-    int dy = 2;
+    int dx = 2;
+    int dy = 1;
     int left = 0;
     int right = 0;
     strip(8, a, 48, LEFT);
     strip(308, b, 48, RIGHT);
     strip(x, y, 4, BALL);
     tx('>');
+    uint32_t last = __int(GET_TICKS);
+    uint32_t period = SERVE_US;
     while (1)
     {
-        if (*(volatile uint8_t*)RX_COUNT)
+        uint32_t now = __int(GET_TICKS);
+        while (now - last < period)
         {
-            char c = *(volatile uint8_t*)UART;
-            if (c == 27) return;
-            if (c == 'w') a = move(8, a, -8, LEFT);
-            if (c == 'x') a = move(8, a, 8, LEFT);
-            if (c == 'i') b = move(308, b, -8, RIGHT);
-            if (c == 'm') b = move(308, b, 8, RIGHT);
+            if (*(volatile uint8_t*)RX_COUNT)
+            {
+                char c = *(volatile uint8_t*)UART;
+                if (c == 27) return;
+                if (c == 'w') a = move(8, a, -8, LEFT);
+                if (c == 's') a = move(8, a, 8, LEFT);
+                if (c == 'i') b = move(308, b, -8, RIGHT);
+                if (c == 'k') b = move(308, b, 8, RIGHT);
+            }
+            now = __int(GET_TICKS);
         }
+        last = last + period;
+        period = STEP_US;
+        if (now - last >= period) last = now;
 
-        n = DELAY;
-        while (n) --n;
         strip(x, y, 4, 0);
         if (y <= 16) dy = 2;
         if (y >= 236) dy = -2;
@@ -124,6 +134,8 @@ void main()
             x = 160;
             y = 124;
             dy = -dy;
+            last = __int(GET_TICKS);
+            period = SERVE_US;
         }
         strip(x, y, 4, BALL);
     }

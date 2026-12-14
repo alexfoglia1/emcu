@@ -5,7 +5,7 @@ lim g29 4096
 lim g28 1
 lim g27 0
 lim g26 2147483648
-lim g25 8074
+lim g25 7164
 jal ecFn4
 ecDone:
 jmp 0
@@ -117,86 +117,17 @@ lim l4 4
 sum g30 g30 l4
 ret
 ecFn3:
-lim l4 8
-jlt ecStackFault g30 l4
-sub g30 g30 l4
-jlt ecStackFault g30 g25
-pop l0
-sum g29 g29 g28
-mov l2 g30
-sln l2 l0
 jeq ecStackFault g29 g27
 sub g29 g29 g28
 psh ra
-mov l2 g30
+lim l0 131072
+mov l2 l0
 lln l0 l2
-jeq ecStackFault g29 g27
-sub g29 g29 g28
-psh l0
-lim l0 10
-pop l1
-sum g29 g29 g28
-jeq ecMathFault l0 g27
-jne ecL11 l1 g26
-lim l4 4294967295
-jeq ecMathFault l0 l4
-ecL11:
-div l0 l1 l0
-lim l2 4
-sum l2 g30 l2
-sln l2 l0
-lim l0 48
-jeq ecStackFault g29 g27
-sub g29 g29 g28
-psh l0
-lim l2 4
-sum l2 g30 l2
-lln l0 l2
-pop l1
-sum g29 g29 g28
-sum l0 l1 l0
-lim l4 255
-and l0 l0 l4
-jeq ecStackFault g29 g27
-sub g29 g29 g28
-psh l0
-jal ecFn0
-lim l0 48
-jeq ecStackFault g29 g27
-sub g29 g29 g28
-psh l0
-mov l2 g30
-lln l0 l2
-pop l1
-sum g29 g29 g28
-sum l0 l1 l0
-jeq ecStackFault g29 g27
-sub g29 g29 g28
-psh l0
-lim l2 4
-sum l2 g30 l2
-lln l0 l2
-jeq ecStackFault g29 g27
-sub g29 g29 g28
-psh l0
-lim l0 10
-pop l1
-sum g29 g29 g28
-mul l0 l1 l0
-pop l1
-sum g29 g29 g28
-sub l0 l1 l0
-lim l4 255
-and l0 l0 l4
-jeq ecStackFault g29 g27
-sub g29 g29 g28
-psh l0
-jal ecFn0
+mov g31 l0
+jmp ecL10
 ecL10:
 pop ra
 sum g29 g29 g28
-lim l4 8
-sum g30 g30 l4
 ret
 ecFn4:
 lim l4 4
@@ -221,10 +152,10 @@ sln l0 l1
 lim l0 256
 mov l2 g30
 sln l2 l0
-ecL13:
+ecL12:
 mov l2 g30
 lln l0 l2
-jeq ecL14 l0 g27
+jeq ecL13 l0 g27
 mov l2 g30
 lln l0 l2
 sub l0 l0 g28
@@ -258,9 +189,9 @@ and l0 l0 l4
 pop l2
 sum g29 g29 g28
 swd l2 l0
-jmp ecL13
-ecL14:
-ecL12:
+jmp ecL12
+ecL13:
+ecL11:
 pop ra
 sum g29 g29 g28
 lim l4 4
@@ -304,14 +235,12 @@ pop l0
 psh ra
 jal fwEnter
 psh l0
-jal ecFn3
+jal ecFn0
 jmp fwLeave
 fwISR3:
-pop l0
 psh ra
 jal fwEnter
-psh l0
-jal ecFn0
+jal ecFn3
 jmp fwLeave
 fwEnter:
 psh g25
@@ -320,7 +249,7 @@ psh g27
 psh g28
 psh g29
 psh g30
-lim g25 8074
+lim g25 7164
 lim g26 2147483648
 lim g27 0
 lim g28 1

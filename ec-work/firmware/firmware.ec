@@ -1,9 +1,10 @@
 #define UART_DATA 0x10000
 #define UART_RX_COUNT 0x10001
+#define TICKS_ADDR 0x20000
 #define PRINTF 0
 #define GETCHAR 1
-#define PRINT_TWO 2
-#define PUTCHAR 3
+#define PUTCHAR 2
+#define TICKS 3
 #define MEM_ADDR_VRAM_BASE 0xF0040000
 #define MEM_ADDR_VRAM_END  0xF0052BFF
 #define MEM_ADDR_PALETTE_BASE 0xF0060000
@@ -26,19 +27,17 @@ void printf(char* s)
         putchar(*s++);
 }
 
-void print_two(int value)
+uint32_t getticks()
 {
-    int tens = value / 10;
-    putchar('0' + tens);
-    putchar('0' + value - tens * 10);
+    return *(volatile uint32_t*)TICKS_ADDR;
 }
 
 void main()
 {
-    __register_isr(PRINTF, printf);
+    __register_isr(PRINTF,  printf);
     __register_isr(GETCHAR, getchar);
-    __register_isr(PRINT_TWO, print_two);
     __register_isr(PUTCHAR, putchar);
+    __register_isr(TICKS,   getticks);
 
     int i = 256;
 

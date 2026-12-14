@@ -1,44 +1,50 @@
-#define VRAM_ADDRESS 0xF0040000
-#define ESCAPE 0x1B
+uint32_t get_divisor(uint8_t digits)
+{
+    int i;
+    uint32_t divisor = 1;
+    for (i = 0; i < digits - 1; i++)
+    {
+        divisor = divisor * 10;
+    }
 
-char prompt[] = "ESC to exit\n";
+    return divisor;
+}
+
+void get_digits(int32_t number, char* buffer, uint8_t n_digits)
+{
+    int i = 0;
+    while (number > 0)
+    {
+        int32_t divisor = get_divisor(n_digits);
+        int32_t digit = number / divisor;
+        buffer[i] = (char) (digit) + '0';
+        number = number - (digit * divisor);
+        n_digits = n_digits - 1;
+        i = i + 1;
+    }
+    buffer[i] = '\r';
+    buffer[i + 1] = '\n';
+    buffer[i + 2] = '\0';
+}
+
+void sleep(uint32_t millis)
+{
+    uint32_t ticks = __int(3);
+    uint32_t ticks_end = ticks + millis * 1000;
+    while (ticks < ticks_end)
+    {
+        ticks = __int(3);
+    }
+}
 
 void main()
 {
-    volatile uint32_t* p = (volatile uint32_t*)VRAM_ADDRESS;
-
-    int rows = 240;
-
-    while (rows)
+    for (int i = 0; i < 10; i++)
     {
-        int color = 0;
-
-        while (color < 8)
-        {
-            uint32_t word = color * 0x01010101;
-            int n = 10;
-
-            while (n)
-            {
-                *p++ = word;
-                --n;
-            }
-
-            ++color;
-        }
-
-        --rows;
-    }
-
-    __int(0, prompt);
-
-    while (1)
-    {
-        char c = __int(1);
-
-        if (c == ESCAPE)
-            return;
-
-        __int(3, c);
+        uint32_t ticks = __int(3);
+        char buffer[13];
+        get_digits(ticks, buffer, 10);
+        __int(0, buffer);
+        sleep(1000);
     }
 }
