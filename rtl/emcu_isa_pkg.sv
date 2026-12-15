@@ -41,4 +41,18 @@ typedef enum logic [7:0] {
     OPCODE_SIZE = 8'h24
 } emcu_opcode_t;
 
+typedef enum logic[8:0]
+{
+    ERR_NOERROR       = 9'h000,
+    ERR_ZERO_INSTR    = 9'h001,
+    ERR_ILLG_INSTR    = 9'h002,
+    ERR_UNVALID_PTR   = 9'h004,
+    ERR_PC_OOB        = 9'h008,
+    ERR_RF_OOB        = 9'h010,
+    ERR_ALU_INV_OP    = 9'h020,
+    ERR_ALU_ZERO_DIV  = 9'h040,
+    ERR_ALU_OVERFLOW  = 9'h080,
+    ERR_ALU_UNDERFLOW = 9'h100
+} emcu_errcode_t;
+
 endpackage

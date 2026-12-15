@@ -78,6 +78,7 @@ module emcu_rf(input wire clk,
 			   output logic[31:0] rd_data_1,
 			   output logic[31:0] rd_data_2);
 
+	/** Questi sono i registri accedibili esplicitamente dalle istruzioni: l0-31, g0-31, fp, sp, ra **/
 	logic [31:0] registers [63:0];
 	logic [29:0] sp_internal;
 	logic [31:0] stack_pointer;
@@ -97,7 +98,7 @@ module emcu_rf(input wire clk,
 			else if (rd_addr_1 == 9'h40) // Return address
 				rd_data_1 = return_address;				
 			else
-				rd_data_1 = registers[0]; // Leggo sempre il l0 se codifica errata, TODO generare errore + REGERR <= ERR_RF_OOB (SW core reference design)
+				rd_data_1 = registers[0]; // Leggo sempre il l0 se codifica errata, intercettata prima comunque e CPU in fault
 		end
 		if (rd_addr_2 < 64) begin
 			rd_data_2 = registers[rd_addr_2];
@@ -110,7 +111,7 @@ module emcu_rf(input wire clk,
 			else if (rd_addr_2 == 9'h40) // Return address
 				rd_data_2 = return_address;
 			else
-				rd_data_2 = registers[0]; // Leggo sempre il l0 se codifica errata, TODO generare errore
+				rd_data_2 = registers[0]; // Leggo sempre il l0 se codifica errata, intercettata prima comunque e CPU in fault
 		end		
 	end
 
@@ -548,6 +549,10 @@ module emcu_cpu_control(input logic clk,										// Clock da esterno
 						
 						input logic alu_busy,									// La CPU mi ha detto se la ALU deve completare la sua operazione
 						input logic alu_done,									// La CPU mi ha detto se la ALU ha completato la sua operazione
+						input logic alu_zero_div,								// La CPU mi ha detto se la ALU ha asserito err division by zero
+						input logic alu_invalid_opcode,							// La CPU mi ha detto se la ALU ha asserito invalid operation
+						input logic alu_overflow,								// La CPU mi ha detto se la ALU ha asserito overflow
+						input logic alu_underflow,								// La CPU mi ha detto se la ALU ha asserito underflow
 						input logic[31:0] last_alu_result,						// La CPU mi ha detto cosa ha restituito la ALU
 						input logic[31:0] recv_from_mem,						// La CPU mi ha detto cosa ha letto dalla memoria
 						
@@ -575,6 +580,7 @@ module emcu_cpu_control(input logic clk,										// Clock da esterno
 						output logic store_rf_source,							// Dirà alla CPU se store_rf_value è da considerarsi fornito da logica di controllo (memoria o ALU) oppure è un valore da leggere in RF
 
 						output logic fault,										// Comunica alla CPU di trovarsi in FAULT
+						output logic [8:0] err_reg,								// Comunica alla CPU il valore del registro REGERR
 						input logic halt_request,								// La CPU mi ha detto se il debugger ha comandato "halt"
 						input logic step_request,								// La CPU mi ha detto se il debugger ha comandato "step"
 						input logic continue_request							// La CPU mi ha detto se il debugger ha comandato "continue"
@@ -584,14 +590,15 @@ module emcu_cpu_control(input logic clk,										// Clock da esterno
 	import emcu_mem_pkg::*;
 
 	typedef enum logic [3:0] {
-    FETCH, 		  //3'b000
-	FETCH_WAIT,	  //3'b001 Questo stato mi serve per de-asserire enable_mem in quanto è un impulso dato a CPU
-    DECODE,		  //3'b010
-	EXECUTE,	  //3'b011
-	ALU_WAIT,	  //3'b100 Questo stato mi serve per attendere che la ALU abbia finito la sua operazione
-    WR_BACK, 	  //3'b101
-	WR_BACK_WAIT, //3'b110 Questo stato mi serve per de-asserire enable_mem in quanto è un impulso dato a CPU
-	FAULT, 		  //3'b111 Questo stato comunica alla CPU di trovarsi in FAULT
+    FETCH, 		  
+	FETCH_WAIT,	  
+	LOAD_INSTRUCTION_WAIT,
+    DECODE,		  
+	EXECUTE,	  
+	ALU_WAIT,	  
+    WR_BACK, 	  
+	WR_BACK_WAIT, 
+	FAULT,
 
 	HALT
 	} cpu_ctrl_state_t;	
@@ -628,7 +635,7 @@ module emcu_cpu_control(input logic clk,										// Clock da esterno
 			enable_alu <= 1'b0;
 			rf_source_1_sel <= 2'h0;
 			rf_source_2_sel <= 2'h0;
-			//store_return_address <= 1'b0;
+			err_reg <= ERR_NOERROR;
 			store_rf <= 1'b0;
 			store_rf_register <= 9'h0;
 			store_rf_value <= 32'b0;
@@ -642,326 +649,404 @@ module emcu_cpu_control(input logic clk,										// Clock da esterno
 			state <= FETCH;
 		end
 		else begin
-			/* Resetto i segnali impulsivi per precauzione, sennò potrebbe succedere che entro in fetch con mem busy dopo aver asserito increment_pc e set_pc_address, quindi non li de asserisco mai! */
-			enable_mem <= 1'b0;			
-    		cpu_increment_pc <= 1'b0;
-    		cpu_set_pc_address <= 1'b0;
-			cpu_set_pc_address_rf <= 1'b0;
-			cpu_load_instruction <= 1'b0;
-			enable_alu <= 1'b0;
-			store_rf_source <= 1'b0;
-			load_address_from_ivt <= 1'b0;
+				/* Resetto i segnali impulsivi per precauzione, sennò potrebbe succedere che entro in fetch con mem busy dopo aver asserito increment_pc e set_pc_address, quindi non li de asserisco mai! */
+				enable_mem <= 1'b0;			
+				cpu_increment_pc <= 1'b0;
+				cpu_set_pc_address <= 1'b0;
+				cpu_set_pc_address_rf <= 1'b0;
+				cpu_load_instruction <= 1'b0;
+				enable_alu <= 1'b0;
+				store_rf_source <= 1'b0;
+				load_address_from_ivt <= 1'b0;
 
-			//store_return_address <= 1'b0;
-			store_rf <= 1'b0;
-			rf_increment_sp <= 1'b0;
-			rf_decrement_sp <= 1'b0;
-
-			if (halt_request) begin
-				local_halt = 1'b1;
-			end
+				store_rf <= 1'b0;
+				rf_increment_sp <= 1'b0;
+				rf_decrement_sp <= 1'b0;
 			
-			case (state)
-			FAULT: begin
-				fault <= 1'b1; // Solo RST per uscire da qua...
-			end
-			HALT: begin
-				single_step <= 1'b0;				
-				if (continue_request) begin
-					state <= FETCH;
+				if (halt_request) begin
+					local_halt = 1'b1;
 				end
-				else if (step_request) begin
-					state <= FETCH;
-					single_step <= 1'b1;
+				
+				case (state)
+				FAULT: begin
+					fault <= 1'b1; // Solo RST per uscire da qua...
 				end
-			end
-			FETCH : begin
-				if (local_halt) begin
-					local_halt <= 1'b0;
-					state <= HALT;
-				end
-				else begin
-					if (!mem_busy && !mem_done) begin
-						enable_mem <= 1'b1;									// Sono in FETCH e memoria OK: dico a cpu di abilitare r/w da memoria per leggere l'istruzione corrente
-						mem_read_or_write <= 1'b1;							// Devo fare una FETCH, quindi metto 1 per dire alla CPU che la prossima operazione è una lettura
-						mem_operation_about_data_or_instruction <= 1'b0;	// Devo fare una FETCH, quindi metto 0 per dire alla CPU che la prossima operazione riguarda una istruzione (il prossimo segnale asserito renderà inutile questo e il precedente per la logica di controllo di memoria, che potrebbe cambiare e quindi mi tutelo)
-						mem_transfer_width <= 4'hd;							// Devo fare una FETCH, quindi dico alla CPU che la prossima transazione ha ampiezza 13 byte, pari a quella di una istruzione
-						state <= FETCH_WAIT;
+				HALT: begin
+					single_step <= 1'b0;				
+					if (continue_request) begin
+						state <= FETCH;
+					end
+					else if (step_request) begin
+						state <= FETCH;
+						single_step <= 1'b1;
 					end
 				end
-			end
-			FETCH_WAIT : begin
-				if (mem_done) begin
-					if (mem_err) begin
-						state <= FAULT;
+				FETCH : begin
+					if (local_halt) begin
+						local_halt <= 1'b0;
+						state <= HALT;
 					end
 					else begin
-						cpu_load_instruction <= 1'b1;
-						state <= DECODE;
-					end
-				end
-			end
-			DECODE: begin
-				state <= EXECUTE; // Vado in execute perchè già asserire cpu_load_instruction nel fronte precedente fa aggiornare registro instruction fetched alla CPU in questo fronte di clock, e quindi lavora il decoder combinatorio. 
-			end
-			EXECUTE: begin
-				case (opcode)
-				_NOP, _LIM, _JMP, _JRG, _JAL, _RET, _MOV, _INT: begin
-					state <= WR_BACK;
-				end
-				_SBY, _LBY, _SWD, _LWD, _SLN, _LLN, _PSH, _POP: begin
-					if (mem_busy) begin
-						state <= EXECUTE;
-					end
-					else begin
-						if (opcode == _POP) begin
-							rf_decrement_sp <= 1'b1;
+						if (!mem_busy && !mem_done) begin
+							enable_mem <= 1'b1;									// Sono in FETCH e memoria OK: dico a cpu di abilitare r/w da memoria per leggere l'istruzione corrente
+							mem_read_or_write <= 1'b1;							// Devo fare una FETCH, quindi metto 1 per dire alla CPU che la prossima operazione è una lettura
+							mem_operation_about_data_or_instruction <= 1'b0;	// Devo fare una FETCH, quindi metto 0 per dire alla CPU che la prossima operazione riguarda una istruzione (il prossimo segnale asserito renderà inutile questo e il precedente per la logica di controllo di memoria, che potrebbe cambiare e quindi mi tutelo)
+							mem_transfer_width <= 4'hd;							// Devo fare una FETCH, quindi dico alla CPU che la prossima transazione ha ampiezza 13 byte, pari a quella di una istruzione
+							state <= FETCH_WAIT;
 						end
+					end
+				end
+				FETCH_WAIT : begin
+					if (mem_done) begin
+						if (mem_err) begin
+							err_reg <= (err_reg | ERR_PC_OOB);
+							state <= FAULT;
+						end
+						else begin
+							cpu_load_instruction <= 1'b1;
+							state <= LOAD_INSTRUCTION_WAIT;
+						end
+					end
+				end
+				LOAD_INSTRUCTION_WAIT: begin
+					state <= DECODE;
+				end
+				DECODE: begin
+					state <= EXECUTE; 
+					//32'h100 Stack Pointer
+					//32'h80 Frame Pointer
+					//32'h40 Return Address
+					case (opcode)
+					_INT : begin
+						if (op1_All > 255) begin
+							err_reg <= (err_reg | ERR_ILLG_INSTR);
+							state <= FAULT;
+						end
+					end
+					_LIM: begin
+						if (op1_All >= 64 && op1_All != 32'h80) begin
+							err_reg <= (err_reg | ERR_RF_OOB);
+							state <= FAULT;
+						end
+					end
+					_JRG: begin
+						if (op1_All >= 64) begin
+							err_reg <= (err_reg | ERR_RF_OOB);
+							state <= FAULT;							
+						end
+					end
+					_MOV, _SBY, _LBY, _SWD, _LWD, _SLN, _LLN: begin
+						if (op1_All >= 64 || op2_All >= 64) begin
+							err_reg <= (err_reg | ERR_RF_OOB);
+							state <= FAULT;
+						end
+					end
+					_PSH, _POP: begin
+						if (op1_All > 64) begin /** h40 return address consentito **/
+							err_reg <= (err_reg | ERR_RF_OOB);
+							state <= FAULT;
+						end
+					end
+					_SUM, _SUB, _MUL, _DIV, _SHL, _SHR, _AND, _ORR, _XOR, _NOR, _NND: begin
+						if (op1_All >= 64 || op2_All >= 64 || op3_All >= 64) begin
+							err_reg <= (err_reg | ERR_RF_OOB);
+							state <= FAULT;
+						end
+					end
+					_JEQ, _JNE, _JGT, _JLT: begin
+						if (op2_All >= 64 || op3_All >= 64) begin
+							err_reg <= (err_reg | ERR_RF_OOB);
+							state <= FAULT;
+						end
+					end
+					default: begin end
+					endcase
+				end
+				EXECUTE: begin
+					case (opcode)
+					_NOP, _LIM, _JMP, _JRG, _JAL, _RET, _MOV, _INT: begin
 						state <= WR_BACK;
 					end
-				end
-				_SUM, _SUB, _MUL, _DIV, _SHL, _SHR, _AND, _ORR, _XOR, _NOR, _NND:
-				begin
-					if (alu_busy) begin
-						state <= EXECUTE;
+					_SBY, _LBY, _SWD, _LWD, _SLN, _LLN, _PSH, _POP: begin
+						if (mem_busy) begin
+							state <= EXECUTE;
+						end
+						else begin
+							if (opcode == _POP) begin
+								rf_decrement_sp <= 1'b1;
+							end
+							state <= WR_BACK;
+						end
 					end
-					else begin
-						enable_alu <= 1'b1;
-						rf_source_1_sel <= 2'h1;
-						rf_source_2_sel <= 2'h2;
-						state <= ALU_WAIT;
+					_SUM, _SUB, _MUL, _DIV, _SHL, _SHR, _AND, _ORR, _XOR, _NOR, _NND: begin
+						if (alu_busy) begin
+							state <= EXECUTE;
+						end
+						else begin
+							enable_alu <= 1'b1;
+							rf_source_1_sel <= 2'h1;
+							rf_source_2_sel <= 2'h2;
+							state <= ALU_WAIT;
+						end
 					end
-				end
-				_JEQ, _JNE, _JGT, _JLT: begin
-					if (alu_busy) begin
-						state <= EXECUTE;
+					_JEQ, _JNE, _JGT, _JLT: begin
+						if (alu_busy) begin
+							state <= EXECUTE;
+						end
+						else begin
+							enable_alu <= 1'b1;
+							rf_source_1_sel <= 2'h1;
+							rf_source_2_sel <= 2'h2;
+							state <= ALU_WAIT;
+						end
 					end
-					else begin
-						enable_alu <= 1'b1;
-						rf_source_1_sel <= 2'h1;
-						rf_source_2_sel <= 2'h2;
-						state <= ALU_WAIT;
-					end
-				end
-				default : state <= FAULT; //TODO : segnalare errore per REGERR, per ora vado in FAULT e mi blocco.
-				endcase
-			end
-			ALU_WAIT: begin
-				if (alu_done) begin
-					state <= WR_BACK;
-				end
-			end
-			WR_BACK: begin
-				state <= check_fetch_or_halt(single_step);
+					default : begin
+						err_reg <= err_reg | ((opcode == 8'h0)
+						? ERR_ZERO_INSTR
+						: ERR_ILLG_INSTR);
 
-				case (opcode)
-				_NOP : begin
-					cpu_increment_pc <= 1'b1;
+						state <= FAULT;
+						end
+					endcase
 				end
-				_JMP : begin
-					cpu_set_pc_address <= 1'b1;
-					cpu_pc_address_value <= op1_All;
-				end
-				_JRG : begin
-					cpu_set_pc_address_rf <= 1'b1;
-					rf_source_1_sel <= 2'h0;
-				end
-				_JAL: begin
-					cpu_set_pc_address <= 1'b1;
-					cpu_pc_address_value <= op1_All;
-					store_rf <= 1'b1;
-					store_rf_register <= 9'h40;
-					store_rf_value <= program_counter + 32'hd;
-				end
-				_INT : begin
-					enable_mem <= 1'b1;
-					mem_operation_about_data_or_instruction <= 1'b1;
-					mem_transfer_width <= 4'h4;
-					mem_read_or_write <= 1'b1;
-					load_address_from_ivt <= 1'b1;
+				ALU_WAIT: begin
+					if (alu_done) begin
+						state <= WR_BACK;
 
-					state <= WR_BACK_WAIT;					
+						/** Gli errori di ALU non mi mandano in FAULT, però li segnalo in REGERR e eventualmente il SW può accedere a REGERR per decidere cosa fare (TODO _TST Opcode) **/
+						/** Gli errori di ALU sono anche mutuamente esclusivi **/
+						if (alu_invalid_opcode)
+							err_reg <= (err_reg | ERR_ALU_INV_OP);
+						else if (alu_zero_div)
+							err_reg <= (err_reg | ERR_ALU_ZERO_DIV);
+						else if (alu_overflow)
+							err_reg <= (err_reg | ERR_ALU_OVERFLOW);
+						else if (alu_underflow)
+							err_reg <= (err_reg | ERR_ALU_UNDERFLOW);
+						// err_reg reset a istruzione _TST (TODO)
+					end
 				end
-				_RET: begin
-					cpu_set_pc_address_rf <= 1'b1;
-					rf_source_1_sel <= 2'h3;
-				end
-				_MOV : begin
-					cpu_increment_pc <= 1'b1;
-					store_rf <= 1'b1;
-					store_rf_register <= op1_All[5:0];
-					store_rf_value <= op2_All[5:0]; // store_rf_source lo asserisco quindi logica cominbatoria assegna il valore del registro op2 e non la sua semplice rappresentazione 0-63
-					store_rf_source <= 1'b1;
-				end
-				_JEQ, _JGT, _JLT, _JNE : begin
-					if (last_alu_result) begin
+				WR_BACK: begin
+					state <= check_fetch_or_halt(single_step);
+
+					case (opcode)
+					_NOP : begin
+						cpu_increment_pc <= 1'b1;
+					end
+					_JMP : begin
 						cpu_set_pc_address <= 1'b1;
 						cpu_pc_address_value <= op1_All;
 					end
-					else begin
-						cpu_increment_pc <= 1'b1;
+					_JRG : begin
+						cpu_set_pc_address_rf <= 1'b1;
+						rf_source_1_sel <= 2'h0;
 					end
-				end
-				_LIM : begin
-					cpu_increment_pc <= 1'b1;
-					store_rf <= 1'b1;
-					store_rf_register <= op1_All[8:0]; // lim può vedere tutti e 9 i bit dei registri perchè puoi fare lim fp <indirizzo>
-					store_rf_value <= op2_All;
-				end
-				_SUM, _SUB, _MUL, _DIV, _SHL, _SHR, _AND, _ORR, _XOR, _NOR, _NND: begin
-					cpu_increment_pc <= 1'b1;
-					store_rf <= 1'b1;
-					store_rf_register <= op1_All[5:0];
-					store_rf_value <= last_alu_result;
-				end
-				_SBY : begin
-					enable_mem <= 1'b1;
-					mem_operation_about_data_or_instruction <= 1'b1;
-					mem_transfer_width <= 4'h1;
-					mem_read_or_write <= 1'b0;
-
-					mem_transfer_addr_rf_register <= op1_All[5:0];
-					mem_transfer_val_rf_register <= op2_All[5:0];
-					state <= WR_BACK_WAIT;
-				end
-				_LBY : begin
-					enable_mem <= 1'b1;
-					mem_operation_about_data_or_instruction <= 1'b1;
-					mem_transfer_width <= 4'h1;
-					mem_read_or_write <= 1'b1;
-					mem_transfer_addr_rf_register <= op2_All[5:0];
-
-					state <= WR_BACK_WAIT;
-				end
-				_SWD : begin
-					enable_mem <= 1'b1;
-					mem_operation_about_data_or_instruction <= 1'b1;
-					mem_transfer_width <= 4'h2;
-					mem_read_or_write <= 1'b0;
-
-					mem_transfer_addr_rf_register <= op1_All[5:0];
-					mem_transfer_val_rf_register <= op2_All[5:0];
-					state <= WR_BACK_WAIT;
-				end
-				_LWD : begin
-					enable_mem <= 1'b1;
-					mem_operation_about_data_or_instruction <= 1'b1;
-					mem_transfer_width <= 4'h2;
-					mem_read_or_write <= 1'b1;
-					mem_transfer_addr_rf_register <= op2_All[5:0];
-
-					state <= WR_BACK_WAIT;
-				end
-				_SLN : begin
-					enable_mem <= 1'b1;
-					mem_operation_about_data_or_instruction <= 1'b1;
-					mem_transfer_width <= 4'h4;
-					mem_read_or_write <= 1'b0;
-
-					mem_transfer_addr_rf_register <= op1_All[5:0];
-					mem_transfer_val_rf_register <= op2_All[5:0];
-					state <= WR_BACK_WAIT;
-				end
-				_LLN : begin
-					enable_mem <= 1'b1;
-					mem_operation_about_data_or_instruction <= 1'b1;
-					mem_transfer_width <= 4'h4;
-					mem_read_or_write <= 1'b1;
-					mem_transfer_addr_rf_register <= op2_All[5:0];
-
-					state <= WR_BACK_WAIT;
-				end
-				_PSH: begin
-					enable_mem <= 1'b1;
-					mem_operation_about_data_or_instruction <= 1'b1;
-					mem_transfer_width <= 4'h4;
-					mem_read_or_write <= 1'b0;
-
-					mem_transfer_addr_rf_register <= 9'h100; // STACK POINTER register per il Register File
-					mem_transfer_val_rf_register <= op1_All[8:0]; // Push può vedere tutti e 9 i bit dei registri perchè puoi fare psh ra (return address)
-					state <= WR_BACK_WAIT;					
-				end
-				_POP: begin
-					enable_mem <= 1'b1;
-					mem_operation_about_data_or_instruction <= 1'b1;
-					mem_transfer_width <= 4'h4;
-					mem_read_or_write <= 1'b1;
-					mem_transfer_addr_rf_register <= 9'h100; // STACK POINTER register per il Register File
-					state <= WR_BACK_WAIT;					
-				end
-				default: /** Caso opcode non gestito, PER ORA vado in FAULT e non faccio nient'altro.
-							 Per coerenza con implementazione software dell'emulatore dovrei impostare REGERR, che attualmente ancora non esiste in RTL. TODO **/
-				begin
-					state <= FAULT;
-				end							
-				endcase
-			end
-			WR_BACK_WAIT: begin
-				case (opcode)
-				/** TODO : Gestione di if (mem_err), non incrementare PC e non scrivere nel RF, per ora implementata con FAULT **/
-					_SBY, _SWD, _SLN : begin
-						if (mem_err) begin
-							state <= FAULT;
-						end
-						else if (mem_done) begin
-							cpu_increment_pc <= 1'b1;
-							state <= check_fetch_or_halt(single_step);
-						end
-					end
-					_PSH : begin
-						if (mem_err) begin
-							state <= FAULT;
-						end
-						else if (mem_done) begin
-							cpu_increment_pc <= 1'b1;
-							rf_increment_sp <= 1'b1;
-
-							state <= check_fetch_or_halt(single_step);
-						end
-					end
-					_LBY, _LWD, _LLN : begin
-						if (mem_err) begin
-							state <= FAULT;
-						end
-						else if (mem_done) begin
-							store_rf <= 1'b1;
-							store_rf_register <= op1_All[5:0];
-							store_rf_value <= recv_from_mem;
-							
-							cpu_increment_pc <= 1'b1;
-							state <= check_fetch_or_halt(single_step);
-						end
+					_JAL: begin
+						cpu_set_pc_address <= 1'b1;
+						cpu_pc_address_value <= op1_All;
+						store_rf <= 1'b1;
+						store_rf_register <= 9'h40;
+						store_rf_value <= program_counter + 32'hd;
 					end
 					_INT : begin
-						if (mem_err) begin
-							state <= FAULT;
-						end
-						else if (mem_done) begin
-							cpu_set_pc_address <= 1'b1;
-							cpu_pc_address_value <= recv_from_mem;
-							store_rf <= 1'b1;
-							store_rf_register <= 9'h40;
-							store_rf_value <= program_counter + 32'hd;
+						enable_mem <= 1'b1;
+						mem_operation_about_data_or_instruction <= 1'b1;
+						mem_transfer_width <= 4'h4;
+						mem_read_or_write <= 1'b1;
+						load_address_from_ivt <= 1'b1;
 
-							state <= check_fetch_or_halt(single_step);
+						state <= WR_BACK_WAIT;					
+					end
+					_RET: begin
+						cpu_set_pc_address_rf <= 1'b1;
+						rf_source_1_sel <= 2'h3;
+					end
+					_MOV : begin
+						cpu_increment_pc <= 1'b1;
+						store_rf <= 1'b1;
+						store_rf_register <= op1_All[5:0];
+						store_rf_value <= op2_All[5:0]; // store_rf_source lo asserisco quindi logica cominbatoria assegna il valore del registro op2 e non la sua semplice rappresentazione 0-63
+						store_rf_source <= 1'b1;
+					end
+					_JEQ, _JGT, _JLT, _JNE : begin
+						if (last_alu_result) begin
+							cpu_set_pc_address <= 1'b1;
+							cpu_pc_address_value <= op1_All;
 						end
+						else begin
+							cpu_increment_pc <= 1'b1;
+						end
+					end
+					_LIM : begin
+						cpu_increment_pc <= 1'b1;
+						store_rf <= 1'b1;
+						store_rf_register <= op1_All[8:0]; // lim può vedere tutti e 9 i bit dei registri perchè puoi fare lim fp <indirizzo>
+						store_rf_value <= op2_All;
+					end
+					_SUM, _SUB, _MUL, _DIV, _SHL, _SHR, _AND, _ORR, _XOR, _NOR, _NND: begin
+						cpu_increment_pc <= 1'b1;
+						if (!(opcode == _DIV && alu_zero_div))
+						begin
+							store_rf <= 1'b1;
+							store_rf_register <= op1_All[5:0];
+							store_rf_value <= last_alu_result;
+						end
+					end
+					_SBY : begin
+						enable_mem <= 1'b1;
+						mem_operation_about_data_or_instruction <= 1'b1;
+						mem_transfer_width <= 4'h1;
+						mem_read_or_write <= 1'b0;
+
+						mem_transfer_addr_rf_register <= op1_All[5:0];
+						mem_transfer_val_rf_register <= op2_All[5:0];
+						state <= WR_BACK_WAIT;
+					end
+					_LBY : begin
+						enable_mem <= 1'b1;
+						mem_operation_about_data_or_instruction <= 1'b1;
+						mem_transfer_width <= 4'h1;
+						mem_read_or_write <= 1'b1;
+						mem_transfer_addr_rf_register <= op2_All[5:0];
+
+						state <= WR_BACK_WAIT;
+					end
+					_SWD : begin
+						enable_mem <= 1'b1;
+						mem_operation_about_data_or_instruction <= 1'b1;
+						mem_transfer_width <= 4'h2;
+						mem_read_or_write <= 1'b0;
+
+						mem_transfer_addr_rf_register <= op1_All[5:0];
+						mem_transfer_val_rf_register <= op2_All[5:0];
+						state <= WR_BACK_WAIT;
+					end
+					_LWD : begin
+						enable_mem <= 1'b1;
+						mem_operation_about_data_or_instruction <= 1'b1;
+						mem_transfer_width <= 4'h2;
+						mem_read_or_write <= 1'b1;
+						mem_transfer_addr_rf_register <= op2_All[5:0];
+
+						state <= WR_BACK_WAIT;
+					end
+					_SLN : begin
+						enable_mem <= 1'b1;
+						mem_operation_about_data_or_instruction <= 1'b1;
+						mem_transfer_width <= 4'h4;
+						mem_read_or_write <= 1'b0;
+
+						mem_transfer_addr_rf_register <= op1_All[5:0];
+						mem_transfer_val_rf_register <= op2_All[5:0];
+						state <= WR_BACK_WAIT;
+					end
+					_LLN : begin
+						enable_mem <= 1'b1;
+						mem_operation_about_data_or_instruction <= 1'b1;
+						mem_transfer_width <= 4'h4;
+						mem_read_or_write <= 1'b1;
+						mem_transfer_addr_rf_register <= op2_All[5:0];
+
+						state <= WR_BACK_WAIT;
+					end
+					_PSH: begin
+						enable_mem <= 1'b1;
+						mem_operation_about_data_or_instruction <= 1'b1;
+						mem_transfer_width <= 4'h4;
+						mem_read_or_write <= 1'b0;
+
+						mem_transfer_addr_rf_register <= 9'h100; // STACK POINTER register per il Register File
+						mem_transfer_val_rf_register <= op1_All[8:0]; // Push può vedere tutti e 9 i bit dei registri perchè puoi fare psh ra (return address)
+						state <= WR_BACK_WAIT;					
 					end
 					_POP: begin
-						if (mem_err) begin
-							state <= FAULT;
-						end
-						else if (mem_done) begin
-							store_rf <= 1'b1;
-							store_rf_register <= op1_All[8:0]; // Pop può vedere tutti e 9 i bit dei registri perchè puoi fare pop ra
-							store_rf_value <= recv_from_mem;
-
-							cpu_increment_pc <= 1'b1;
-							state <= check_fetch_or_halt(single_step);
-						end
+						enable_mem <= 1'b1;
+						mem_operation_about_data_or_instruction <= 1'b1;
+						mem_transfer_width <= 4'h4;
+						mem_read_or_write <= 1'b1;
+						mem_transfer_addr_rf_register <= 9'h100; // STACK POINTER register per il Register File
+						state <= WR_BACK_WAIT;					
 					end
+					default: /** Caso opcode non gestito **/
+					begin
+						err_reg <= err_reg | ((opcode == 8'h0)
+						? ERR_ZERO_INSTR
+						: ERR_ILLG_INSTR);
+						state <= FAULT;
+					end							
+					endcase
+				end
+				WR_BACK_WAIT: begin
+					case (opcode)
+					/** TODO : Gestione di if (mem_err), non incrementare PC e non scrivere nel RF, per ora implementata con FAULT **/
+						_SBY, _SWD, _SLN : begin
+							if (mem_err) begin
+								err_reg <= (err_reg | ERR_UNVALID_PTR);
+								state <= FAULT;
+							end
+							else if (mem_done) begin
+								cpu_increment_pc <= 1'b1;
+								state <= check_fetch_or_halt(single_step);
+							end
+						end
+						_PSH : begin
+							if (mem_err) begin
+								err_reg <= (err_reg | ERR_UNVALID_PTR);
+								state <= FAULT;
+							end
+							else if (mem_done) begin
+								cpu_increment_pc <= 1'b1;
+								rf_increment_sp <= 1'b1;
+
+								state <= check_fetch_or_halt(single_step);
+							end
+						end
+						_LBY, _LWD, _LLN : begin
+							if (mem_err) begin
+								err_reg <= (err_reg | ERR_UNVALID_PTR);
+								state <= FAULT;
+							end
+							else if (mem_done) begin
+								store_rf <= 1'b1;
+								store_rf_register <= op1_All[5:0];
+								store_rf_value <= recv_from_mem;
+								
+								cpu_increment_pc <= 1'b1;
+								state <= check_fetch_or_halt(single_step);
+							end
+						end
+						_INT : begin
+							if (mem_err) begin
+								err_reg <= (err_reg | ERR_UNVALID_PTR);
+								state <= FAULT;
+							end
+							else if (mem_done) begin
+								cpu_set_pc_address <= 1'b1;
+								cpu_pc_address_value <= recv_from_mem;
+								store_rf <= 1'b1;
+								store_rf_register <= 9'h40;
+								store_rf_value <= program_counter + 32'hd;
+
+								state <= check_fetch_or_halt(single_step);
+							end
+						end
+						_POP: begin
+							if (mem_err) begin
+								err_reg <= (err_reg | ERR_UNVALID_PTR);
+								state <= FAULT;
+							end
+							else if (mem_done) begin
+								store_rf <= 1'b1;
+								store_rf_register <= op1_All[8:0]; // Pop può vedere tutti e 9 i bit dei registri perchè puoi fare pop ra
+								store_rf_value <= recv_from_mem;
+
+								cpu_increment_pc <= 1'b1;
+								state <= check_fetch_or_halt(single_step);
+							end
+						end
+					endcase
+				end
 				endcase
-			end
-			endcase
 		end
 	end
 endmodule
@@ -987,11 +1072,12 @@ module emcu_cpu(
 	
 /** CPU internal registers **/
 	logic [103:0] instruction_register;
-	logic [31:0] program_counter;
-	logic [7:0]  opcode;
-	logic [31:0] op1_All;
-	logic [31:0] op2_All;
-	logic [31:0] op3_All;
+	logic [31:0]  program_counter;
+	logic [7:0]   opcode;
+	logic [31:0]  op1_All;
+	logic [31:0]  op2_All;
+	logic [31:0]  op3_All;
+	logic [8:0]  err_reg;
 
 	logic [8:0] rf_write_addr;
 	logic [31:0] rf_write_data_ctrl;
@@ -1004,7 +1090,10 @@ module emcu_cpu(
 	logic [8:0] rf_read_addr_2_ff;
 
 	logic signed [31:0] alu_result;
-	logic [3:0] alu_error;
+	logic alu_invalid_opcode;
+	logic alu_zero_div;
+	logic alu_overflow;
+	logic alu_underflow;
 
 	logic [3:0] mem_transfer_width;
 	logic [31:0] mem_address_to_access;
@@ -1059,9 +1148,9 @@ module emcu_cpu(
 
 	emcu_alu alu(.clk(clk), .rst(rst), .en(alu_enable), .operation_instr(opcode),
 				  .operand_1_rf(rf_read_data_1), .operand_2_rf(rf_read_data_2),
-				  .result(alu_result), .err_invalid_op(alu_error[0]),
+				  .result(alu_result), .err_invalid_op(alu_invalid_opcode),
 				  .busy(alu_busy), .done(alu_done),
-				  .err_zero_div(alu_error[1]), .err_overflow(alu_error[2]), .err_underflow(alu_error[3]));
+				  .err_zero_div(alu_zero_div), .err_overflow(alu_overflow), .err_underflow(alu_underflow));
 
 
 	emcu_memory mem_interface(.clk(clk), .rst(rst), .en(mem_enable), .d_or_i(mem_operation_about_data_or_instruction), .read_or_write(mem_read_or_write),
@@ -1079,7 +1168,8 @@ module emcu_cpu(
 									.mem_transfer_width(mem_transfer_width), .mem_transfer_addr_rf_register(rf_read_addr_1_ff), .mem_transfer_val_rf_register(rf_read_addr_2_ff),
 									.load_address_from_ivt(load_address_from_ivt),
 									/** Alu signals **/
-									.alu_busy(alu_busy), .alu_done(alu_done), .last_alu_result(alu_result), .enable_alu(alu_enable), 
+									.alu_busy(alu_busy), .alu_done(alu_done), .last_alu_result(alu_result), .enable_alu(alu_enable),
+									.alu_zero_div(alu_zero_div), .alu_invalid_opcode(alu_invalid_opcode), .alu_overflow(alu_overflow), .alu_underflow(alu_underflow),
 									.op1_All(op1_All), .op2_All(op2_All), .op3_All(op3_All),
 									/** Program counter signals **/
 									.cpu_increment_pc(increment_pc), .cpu_set_pc_address(ctrl_load_address_immediate), .cpu_pc_address_value(ctrl_load_address_immediate_value),
@@ -1088,15 +1178,15 @@ module emcu_cpu(
 									.rf_source_1_sel(rf_source_1_sel), .rf_source_2_sel(rf_source_2_sel),
 									.store_rf(rf_write_enable), .store_rf_register(rf_write_addr), .store_rf_value(rf_write_data_ctrl), .store_rf_source(store_rf_source),
 									.rf_increment_sp(rf_increment_sp), .rf_decrement_sp(rf_decrement_sp),
-									/** Fault signal **/
-									.fault(cpu_fault),
+									/** Fault signals **/
+									.fault(cpu_fault), .err_reg(err_reg),
 									/** Debugger signals **/
 									.halt_request(dbg_halt_request), .step_request(dbg_step_request), .continue_request(dbg_continue_request));
 
-	emcu_cpu_dbg debugger(.clk(clk), .rst(rst), .fault(cpu_fault), .program_counter(program_counter), .opcode(opcode), .op1(op1_All), .op2(op2_All), .op3(op3_All),
-							   .alu_error(alu_error), .alu_busy(alu_busy), .mem_error(mem_internal_error), .mem_busy(mem_busy), .rxd(debug_rxd), .txd(debug_txd),
+	emcu_cpu_dbg debugger(.clk(clk), .rst(rst), .fault(cpu_fault), .program_counter(program_counter), .opcode(opcode), .op1(op1_All), .op2(op2_All), .op3(op3_All), .err_reg(err_reg),
+							   .alu_busy(alu_busy), .mem_error(mem_internal_error), .mem_busy(mem_busy), .rxd(debug_rxd), .txd(debug_txd),
 							   .halt_request(dbg_halt_request), .step_request(dbg_step_request), .continue_request(dbg_continue_request),
-							   .rf_read_data_1(rf_read_data_1), .rf_read_data_2(rf_read_data_2), .rf_read_addr_1(rf_read_addr_1[7:0]), .rf_read_addr_2(rf_read_addr_2[7:0]));
+							   .rf_read_data_1(rf_read_data_1), .rf_read_data_2(rf_read_data_2), .rf_read_addr_1(rf_read_addr_1), .rf_read_addr_2(rf_read_addr_2));
 
 	logic [7:0] dig1;
 	logic [7:0] dig2;
@@ -1122,7 +1212,7 @@ module emcu_cpu(
 
 	always_comb begin
 		if (cpu_fault && (opcode == _SBY || opcode == _SWD || opcode == _SLN)) begin
-			/* Debuggino in caso di scritture del cazzo, così dumpo gli operand reali nel debugger :) **/
+			/* Debuggino in caso di scritture del cazzo, così dumpo gli operandi reali nel debugger :) **/
 			 rf_read_addr_1 = op1_All[5:0];
 			 rf_read_addr_2 = op2_All[5:0];
 			 mem_address_to_access = 32'h0;

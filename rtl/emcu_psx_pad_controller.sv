@@ -60,7 +60,8 @@ module emcu_psx_pad_controller(input  wire clk,
             ack_meta  <= psx_ack;
             ack_sync  <= ack_meta;
             data_meta <= psx_data;
-            data_sync <= data_meta;		  
+            data_sync <= data_meta;
+				
             case (state)
             IDLE: begin
             clk_counter <= clk_counter + 19'h1;

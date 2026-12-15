@@ -1,32 +1,32 @@
-module emcu_cpu_dbg(input wire clk,
-                         input wire rst,
-                         input logic fault,
+module emcu_cpu_dbg(input wire  clk,
+                    input wire  rst,
+                    input logic fault,
 
-                         /** Segnali che mi interessa monitorare **/
-                         input logic [31:0] program_counter,
-                         input logic [7:0] opcode,
-                         input logic [31:0] op1,
-                         input logic [31:0] op2,
-                         input logic [31:0] op3,
-                         input logic [3:0] alu_error, // Questo attualmente non manda la FSM di controllo in FAULT, dovrebbe eh, ma comunque lo monitoro per ora.
-                         input logic alu_busy,
-                         input logic mem_error,
-                         input logic mem_busy,
+                    /** Segnali che mi interessa monitorare **/
+                    input logic [31:0]  program_counter,
+                    input logic [7:0]   opcode,
+                    input logic [31:0]  op1,
+                    input logic [31:0]  op2,
+                    input logic [31:0]  op3,
+                    input logic         alu_busy,
+                    input logic         mem_error,
+                    input logic         mem_busy,
+                    input logic [8:0]   err_reg,
 
-                         /** Comandi ricevuti da UART debug da propagare **/
-                         output logic halt_request,
-                         output logic step_request,
-                         output logic continue_request,
+                    /** Comandi ricevuti da UART debug da propagare **/
+                    output logic halt_request,
+                    output logic step_request,
+                    output logic continue_request,
                          
-                         /** Messaggi binari da propagare alla UART **/
-                         input logic [31:0] rf_read_data_1,
-                         input logic [31:0] rf_read_data_2,
-                         input logic [7:0] rf_read_addr_1,
-                         input logic [7:0] rf_read_addr_2,
+                    /** Messaggi binari da propagare alla UART **/
+                    input logic [31:0] rf_read_data_1,
+                    input logic [31:0] rf_read_data_2,
+                    input logic [8:0]  rf_read_addr_1,
+                    input logic [8:0]  rf_read_addr_2,
 
-                         /** Debug UART **/
-                         input logic rxd,
-                         output logic txd);
+                    /** Debug UART **/
+                    input logic rxd,
+                    output logic txd);
 
     localparam S_HEADER   = "CPU HARDWARE FAULT\r\n---------------------\r\n";
     localparam S_PC       = "PROGRAM COUNTER: ";
@@ -34,7 +34,7 @@ module emcu_cpu_dbg(input wire clk,
     localparam S_OP1      = "OP1: ";
     localparam S_OP2      = "OP2: ";
     localparam S_OP3      = "OP3: ";
-    localparam S_ALU_ERR  = "ALU ERROR: ";
+    localparam S_REG_ERR  = "REG ERROR: ";
     localparam S_ALU_BUSY = "ALU BUSY: ";
     localparam S_MEM_ERR  = "MEM ERROR: ";
     localparam S_MEM_BUSY = "MEM BUSY: ";
@@ -57,6 +57,7 @@ module emcu_cpu_dbg(input wire clk,
         DUMP_OPERAND_1,
         DUMP_OPERAND_2,
         DUMP_OPERAND_3,
+        DUMP_REG_ERR,
         DUMP_RF_READ_DATA_1,
         DUMP_RF_READ_DATA_2,
         DUMP_RF_READ_ADDR_1,
@@ -69,6 +70,7 @@ module emcu_cpu_dbg(input wire clk,
     logic [7:0] tx_fifo_len;
     logic [7:0] tx_byte;
     logic [7:0] tx_bytes;
+    logic [31:0] internal_err_reg;
 
     logic [3:0] field_index;
 
@@ -91,7 +93,7 @@ module emcu_cpu_dbg(input wire clk,
     logic [7:0] rx_byte;
     logic [7:0] rx_fifo_len;
     logic [7:0] last_rx_byte;
-	 logic fault_dumped;
+	logic fault_dumped;
 
     emcu_uart uart(
         .clk(clk),
@@ -113,6 +115,9 @@ module emcu_cpu_dbg(input wire clk,
         else
             return 8'h37 + {4'b0, nibble};
     endfunction
+
+    /** Assegnazione combinatoria di internal err reg per printare/dumpare sempre un intero unsigned a 32 bit **/
+    assign internal_err_reg = {23'h0, err_reg};
 
     /** Assegnazione combinatoria di label, lunghezza e numero di cifre in base a field_index. In questo modo ho sempre disponibile la riga da printare **/
     always_comb begin
@@ -147,9 +152,9 @@ module emcu_cpu_dbg(input wire clk,
                 field_digits = 4'd8;
             end
             4'd5: begin
-                field_label = S_ALU_ERR;
-                field_label_len = $bits(S_ALU_ERR) / 8;
-                field_digits = 4'd1;
+                field_label = S_REG_ERR;
+                field_label_len = $bits(S_REG_ERR) / 8;
+                field_digits = 4'd4;
             end
             4'd6: begin
                 field_label = S_ALU_BUSY;
@@ -208,14 +213,14 @@ module emcu_cpu_dbg(input wire clk,
                         snapshot[2] <= op1;
                         snapshot[3] <= op2;
                         snapshot[4] <= op3;
-                        snapshot[5] <= {28'h0, alu_error};
+                        snapshot[5] <= internal_err_reg;
                         snapshot[6] <= {31'h0, alu_busy};
                         snapshot[7] <= {31'h0, mem_error};
                         snapshot[8] <= {31'h0, mem_busy};
 
                         tx_bytes <= 8'h0;
                         field_index <= 4'h0;
-								fault_dumped <= 1'b1;
+						fault_dumped <= 1'b1;
 
                         state <= TX_HEADER;
                     end
@@ -308,12 +313,26 @@ module emcu_cpu_dbg(input wire clk,
                         tx_byte <= op3[$bits(op3) - 1 - tx_bytes * 8 -: 8];
                         if (tx_bytes == 8'h3) begin
                             tx_bytes <= 8'h0;
-                            state <= DUMP_RF_READ_DATA_1;
+                            state <= DUMP_REG_ERR;
                         end
                             else begin
                                 tx_bytes <= tx_bytes + 8'd1;
                             end                    
                     end
+                end
+                DUMP_REG_ERR : begin
+                    if (uart_available) begin
+                        write_uart <= 1'b1;
+                        
+                        tx_byte <= internal_err_reg[$bits(internal_err_reg) - 1 - tx_bytes * 8 -: 8];
+                        if (tx_bytes == 8'h3) begin
+                            tx_bytes <= 8'h0;
+                            state <= DUMP_RF_READ_DATA_1;
+                        end
+                        else begin
+                           tx_bytes <= tx_bytes + 8'd1;
+                        end                    
+                    end                    
                 end
                 DUMP_RF_READ_DATA_1: begin
                     if (uart_available) begin
@@ -346,19 +365,33 @@ module emcu_cpu_dbg(input wire clk,
                 DUMP_RF_READ_ADDR_1: begin
                     if (uart_available) begin
                         write_uart <= 1'b1;
-                        
-                        tx_byte <= rf_read_addr_1;
-                        state <= DUMP_RF_READ_ADDR_2;
+
+                        if (tx_bytes == 8'h0) begin
+                            tx_byte <= {7'h0, rf_read_addr_1[8]};
+                            tx_bytes <= 8'h1;
+                        end
+                        else begin
+                            tx_byte <= rf_read_addr_1[7:0];
+                            tx_bytes <= 8'h0;
+                            state <= DUMP_RF_READ_ADDR_2;
+                        end
                     end
-                end      
+                end
                 DUMP_RF_READ_ADDR_2: begin
                     if (uart_available) begin
                         write_uart <= 1'b1;
-                        
-                        tx_byte <= rf_read_addr_2;
-                        state <= IDLE;
+
+                        if (tx_bytes == 8'h0) begin
+                            tx_byte <= {7'h0, rf_read_addr_2[8]};
+                            tx_bytes <= 8'h1;
+                        end
+                        else begin
+                            tx_byte <= rf_read_addr_2[7:0];
+                            tx_bytes <= 8'h0;
+                            state <= IDLE;
+                        end
                     end
-                end                                                         
+                end                                                  
                 TX_HEADER: begin
                     if (uart_available) begin
                         write_uart <= 1'b1;
