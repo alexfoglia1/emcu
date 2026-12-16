@@ -76,7 +76,10 @@ module emcu_rf(input wire clk,
 			   input logic[8:0] rd_addr_1,
 			   input logic[8:0] rd_addr_2,
 			   output logic[31:0] rd_data_1,
-			   output logic[31:0] rd_data_2);
+			   output logic[31:0] rd_data_2,
+			   output logic[31:0] debug_sp,
+			   output logic[31:0] debug_fp,
+			   output logic[31:0] debug_ra);
 
 	/** Questi sono i registri accedibili esplicitamente dalle istruzioni: l0-31, g0-31, fp, sp, ra **/
 	logic [31:0] registers [63:0];
@@ -86,6 +89,10 @@ module emcu_rf(input wire clk,
 	logic [31:0] return_address;
 
 	assign stack_pointer = {sp_internal, 2'b00};
+	assign debug_sp = stack_pointer;
+	assign debug_fp = frame_pointer;
+	assign debug_ra = return_address;
+	
 	always_comb begin
 		if (rd_addr_1 < 64) begin
 			rd_data_1 = registers[rd_addr_1];
@@ -1077,7 +1084,7 @@ module emcu_cpu(
 	logic [31:0]  op1_All;
 	logic [31:0]  op2_All;
 	logic [31:0]  op3_All;
-	logic [8:0]  err_reg;
+	logic [8:0]   err_reg;
 
 	logic [8:0] rf_write_addr;
 	logic [31:0] rf_write_data_ctrl;
@@ -1134,6 +1141,9 @@ module emcu_cpu(
 	logic dbg_halt_request;
 	logic dbg_step_request;
 	logic dbg_continue_request;
+	logic [31:0] debug_sp;
+	logic [31:0] debug_fp;
+	logic [31:0] debug_ra;
 
 	import emcu_mem_pkg::*;
 
@@ -1144,7 +1154,8 @@ module emcu_cpu(
 						  .wr_addr(rf_write_addr), .wr_data(rf_write_data),
 						  .increment_sp(rf_increment_sp), .decrement_sp(rf_decrement_sp),
 						  .rd_addr_1(rf_read_addr_1), .rd_addr_2(rf_read_addr_2),
-						  .rd_data_1(rf_read_data_1), .rd_data_2(rf_read_data_2));
+						  .rd_data_1(rf_read_data_1), .rd_data_2(rf_read_data_2),
+						  .debug_sp(debug_sp), .debug_fp(debug_fp), .debug_ra(debug_ra));
 
 	emcu_alu alu(.clk(clk), .rst(rst), .en(alu_enable), .operation_instr(opcode),
 				  .operand_1_rf(rf_read_data_1), .operand_2_rf(rf_read_data_2),
@@ -1186,6 +1197,7 @@ module emcu_cpu(
 	emcu_cpu_dbg debugger(.clk(clk), .rst(rst), .fault(cpu_fault), .program_counter(program_counter), .opcode(opcode), .op1(op1_All), .op2(op2_All), .op3(op3_All), .err_reg(err_reg),
 							   .alu_busy(alu_busy), .mem_error(mem_internal_error), .mem_busy(mem_busy), .rxd(debug_rxd), .txd(debug_txd),
 							   .halt_request(dbg_halt_request), .step_request(dbg_step_request), .continue_request(dbg_continue_request),
+							   .stack_pointer(debug_sp), .frame_pointer(debug_fp), .return_address(debug_ra),
 							   .rf_read_data_1(rf_read_data_1), .rf_read_data_2(rf_read_data_2), .rf_read_addr_1(rf_read_addr_1), .rf_read_addr_2(rf_read_addr_2));
 
 	logic [7:0] dig1;

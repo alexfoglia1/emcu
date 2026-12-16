@@ -24,6 +24,10 @@ module emcu_cpu_dbg(input wire  clk,
                     input logic [8:0]  rf_read_addr_1,
                     input logic [8:0]  rf_read_addr_2,
 
+                    input logic [31:0] stack_pointer,
+                    input logic [31:0] frame_pointer,
+                    input logic [31:0] return_address,
+
                     /** Debug UART **/
                     input logic rxd,
                     output logic txd);
@@ -61,7 +65,10 @@ module emcu_cpu_dbg(input wire  clk,
         DUMP_RF_READ_DATA_1,
         DUMP_RF_READ_DATA_2,
         DUMP_RF_READ_ADDR_1,
-        DUMP_RF_READ_ADDR_2
+        DUMP_RF_READ_ADDR_2,
+        DUMP_RETADDR,
+        DUMP_SP,
+        DUMP_FP
     } debug_state;
 
     debug_state state;
@@ -388,10 +395,52 @@ module emcu_cpu_dbg(input wire  clk,
                         else begin
                             tx_byte <= rf_read_addr_2[7:0];
                             tx_bytes <= 8'h0;
-                            state <= IDLE;
+                            state <= DUMP_RETADDR;
                         end
                     end
-                end                                                  
+                end
+                DUMP_RETADDR: begin
+                    if (uart_available) begin
+                        write_uart <= 1'b1;
+                        
+                        tx_byte <= return_address[$bits(return_address) - 1 - tx_bytes * 8 -: 8];
+                        if (tx_bytes == 8'h3) begin
+                            tx_bytes <= 8'h0;
+                            state <= DUMP_SP;
+                        end
+                        else begin
+                            tx_bytes <= tx_bytes + 8'd1;
+                        end                    
+                    end
+                end
+                DUMP_SP: begin
+                    if (uart_available) begin
+                        write_uart <= 1'b1;
+                        
+                        tx_byte <= stack_pointer[$bits(stack_pointer) - 1 - tx_bytes * 8 -: 8];
+                        if (tx_bytes == 8'h3) begin
+                            tx_bytes <= 8'h0;
+                            state <= DUMP_FP;
+                        end
+                        else begin
+                            tx_bytes <= tx_bytes + 8'd1;
+                        end                    
+                    end
+                end
+                DUMP_FP: begin
+                    if (uart_available) begin
+                        write_uart <= 1'b1;
+                        
+                        tx_byte <= frame_pointer[$bits(frame_pointer) - 1 - tx_bytes * 8 -: 8];
+                        if (tx_bytes == 8'h3) begin
+                            tx_bytes <= 8'h0;
+                            state <= IDLE;
+                        end
+                        else begin
+                            tx_bytes <= tx_bytes + 8'd1;
+                        end                    
+                    end
+                end                                                                                                 
                 TX_HEADER: begin
                     if (uart_available) begin
                         write_uart <= 1'b1;
