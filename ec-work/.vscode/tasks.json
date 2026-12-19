@@ -2,125 +2,54 @@
     "version": "2.0.0",
     "tasks": [
         {
-            "label": "eC: Build active file",
+            "label": "eC - Build",
             "type": "process",
-            "command": "python3",
+            "command": "py",
             "args": [
+                "-3",
                 "${workspaceFolder}/tools/ec.py",
                 "${file}"
             ],
-            "windows": {
-                "command": "py",
-                "args": [
-                    "-3",
-                    "${workspaceFolder}/tools/ec.py",
-                    "${file}"
-                ]
-            },
             "group": {
                 "kind": "build",
                 "isDefault": true
             },
-            "options": {
-                "cwd": "${workspaceFolder}"
-            },
-            "problemMatcher": {
-                "owner": "ecc",
-                "fileLocation": "absolute",
-                "pattern": {
-                    "regexp": "^(.+):(\\d+):(\\d+): (error|warning): (.*)$",
-                    "file": 1,
-                    "line": 2,
-                    "column": 3,
-                    "severity": 4,
-                    "message": 5
-                }
-            },
-            "presentation": {
-                "reveal": "always",
-                "panel": "dedicated",
-                "clear": true
-            }
+            "problemMatcher": []
         },
         {
-            "label": "eC: Build firmware and demo",
+            "label": "eC - Build custom",
             "type": "process",
-            "command": "python3",
+            "command": "py",
             "args": [
-                "${workspaceFolder}/tools/ec.py"
-            ],
-            "windows": {
-                "command": "py",
-                "args": [
-                    "-3",
-                    "${workspaceFolder}/tools/ec.py"
-                ]
-            },
-            "group": {
-                "kind": "build",
-                "isDefault": false
-            },
-            "options": {
-                "cwd": "${workspaceFolder}"
-            },
-            "problemMatcher": {
-                "owner": "ecc",
-                "fileLocation": "absolute",
-                "pattern": {
-                    "regexp": "^(.+):(\\d+):(\\d+): (error|warning): (.*)$",
-                    "file": 1,
-                    "line": 2,
-                    "column": 3,
-                    "severity": 4,
-                    "message": 5
-                }
-            },
-            "presentation": {
-                "reveal": "always",
-                "panel": "dedicated",
-                "clear": true
-            }
-        },
-        {
-            "label": "eC: Build firmware",
-            "type": "process",
-            "command": "python3",
-            "args": [
+                "-3",
                 "${workspaceFolder}/tools/ec.py",
-                "${workspaceFolder}/firmware/firmware.ec"
+                "${file}",
+                "--text-base=${input:textBase}",
+                "--data-base=${input:dataBase}",
+                "--frame-base=${input:frameBase}"
             ],
-            "windows": {
-                "command": "py",
-                "args": [
-                    "-3",
-                    "${workspaceFolder}/tools/ec.py",
-                    "${workspaceFolder}/firmware/firmware.ec"
-                ]
-            },
-            "group": {
-                "kind": "build",
-                "isDefault": false
-            },
-            "options": {
-                "cwd": "${workspaceFolder}"
-            },
-            "problemMatcher": {
-                "owner": "ecc",
-                "fileLocation": "absolute",
-                "pattern": {
-                    "regexp": "^(.+):(\\d+):(\\d+): (error|warning): (.*)$",
-                    "file": 1,
-                    "line": 2,
-                    "column": 3,
-                    "severity": 4,
-                    "message": 5
-                }
-            },
-            "presentation": {
-                "reveal": "always",
-                "panel": "dedicated",
-                "clear": true
-            }
+            "group": "build",
+            "problemMatcher": []
+        }
+    ],
+    "inputs": [
+        {
+            "id": "textBase",
+            "type": "promptString",
+            "description": "Text base address",
+            "default": "4000h"
+        },
+        {
+            "id": "dataBase",
+            "type": "promptString",
+            "description": "Data base address",
+            "default": "C000h"
+        },
+        {
+            "id": "frameBase",
+            "type": "promptString",
+            "description": "Frame base address",
+            "default": "F000h"
         }
     ]
 }
