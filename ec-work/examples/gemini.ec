@@ -11,7 +11,8 @@
 
 #define UART_IO 0x10000
 #define UART_RXLEN 0x10001
-#define PSPAD 0x30000
+
+#embed m_palette "assets/palette.bin"
 
 void tx(char c)
 {
@@ -94,14 +95,7 @@ int controls(int bat)
 
 void main()
 {
-    volatile uint16_t* pal = (volatile uint16_t*)PAL;
-    *pal++ = 0x012;
-    *pal++ = 0xFFF;
-    *pal++ = 0x1FE;
-    *pal++ = 0xF48;
-    *pal++ = 0xF93;
-    *pal++ = 0xFE5;
-    *pal = 0x97F;
+    __int(4, m_palette, 7);
     rect(0, 0, 80, 240, 0);
 
     uint8_t alive[20];
