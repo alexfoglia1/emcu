@@ -2,13 +2,31 @@
 #define SPRITE_HEIGHT 16
 #define SPRITE_SIZE SPRITE_WIDTH * SPRITE_HEIGHT
 
-#define PSPAD 0x30000
+#define PSPAD     0x30000
+#define TONE_ADDR 0x50000 
+
+#define DO   5618
+#define RE   6306
+#define MI   7079
+#define FA   7500
+#define SOL  8418
+#define LA   9449
+#define SI   10606
+
+#define DO5  11237
+#define RE5  12613
+#define MI5  14157
+#define FA5  14999
+#define SOL5 16836
+
+#define Q 180000
 
 #define INT_TICKS        3
 #define INT_LOAD_PALETTE 4
 #define INT_LOAD_VRAM    5
 #define INT_RESET_VRAM   6
 #define INT_VBLANK       7
+#define INT_SLEEP        8
 
 #define VRAM_WIDTH   320
 #define VRAM_HEIGHT  240
@@ -38,9 +56,10 @@
 #embed sprite_right "assets/sprite_right.bin"
 #embed palette      "assets/palette_rpg.bin"
 
-
 void main()
 {
+    *(volatile uint16_t*)TONE_ADDR = 0;
+
     uint32_t x0 = VRAM_WIDTH / 2 - SPRITE_WIDTH / 2;
     uint32_t y0 = VRAM_HEIGHT / 2 - SPRITE_HEIGHT / 2;
 
@@ -67,21 +86,27 @@ void main()
             if (pad & PAD_LEFT)
             {
                 direction = PAD_LEFT;
+                *(volatile uint16_t*)TONE_ADDR = DO;
             }
             else if (pad & PAD_RIGHT)
             {
                 direction = PAD_RIGHT;
+                *(volatile uint16_t*)TONE_ADDR = RE;
             }
+
             else if (pad & PAD_UP)
             {
                 direction = PAD_UP;
+                *(volatile uint16_t*)TONE_ADDR = MI;
             }
             else if (pad & PAD_DOWN)
             {
                 direction = PAD_DOWN;
+                *(volatile uint16_t*)TONE_ADDR = FA;
             }
             else
             {
+                *(volatile uint16_t*)TONE_ADDR = 0;
                 direction = 0;
             }
         }
@@ -89,7 +114,7 @@ void main()
         __int(INT_VBLANK);
         {
             __int(INT_RESET_VRAM, 0, x0, y0, 16, 16);
-            
+
             if (direction == PAD_LEFT)
             {
                 last_sprite = sprite_left;

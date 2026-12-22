@@ -7,7 +7,8 @@ typedef enum logic[31:0]
     MMAP_ADDR_UART_TXLEN = 32'h10002,
     MMAP_ADDR_TICKS_CNT  = 32'h20000,
     MMAP_ADDR_PSPAD      = 32'h30000,
-    MMAP_ADDR_VBLANK     = 32'h40000
+    MMAP_ADDR_VBLANK     = 32'h40000,
+	 MMAP_ADDR_TONE		 = 32'h50000
 } emcu_mmap_addr_t;
 
 typedef enum logic[31:0]

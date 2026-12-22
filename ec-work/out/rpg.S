@@ -49,6 +49,17 @@ jlt ecStackFault g30 g25
 jeq ecStackFault g29 g27
 sub g29 g29 g28
 psh ra
+lim l0 327680
+mov l2 l0
+jeq ecStackFault g29 g27
+sub g29 g29 g28
+psh l2
+lim l0 0
+lim l4 65535
+and l0 l0 l4
+pop l2
+sum g29 g29 g28
+swd l2 l0
 lim l0 320
 jeq ecStackFault g29 g27
 sub g29 g29 g28
@@ -253,6 +264,17 @@ and l0 l0 l4
 lim l2 8
 sum l2 g30 l2
 swd l2 l0
+lim l0 327680
+mov l2 l0
+jeq ecStackFault g29 g27
+sub g29 g29 g28
+psh l2
+lim l0 5618
+lim l4 65535
+and l0 l0 l4
+pop l2
+sum g29 g29 g28
+swd l2 l0
 jmp ecL16
 ecL15:
 lim l2 24
@@ -271,6 +293,17 @@ lim l4 65535
 and l0 l0 l4
 lim l2 8
 sum l2 g30 l2
+swd l2 l0
+lim l0 327680
+mov l2 l0
+jeq ecStackFault g29 g27
+sub g29 g29 g28
+psh l2
+lim l0 6306
+lim l4 65535
+and l0 l0 l4
+pop l2
+sum g29 g29 g28
 swd l2 l0
 jmp ecL18
 ecL17:
@@ -291,6 +324,17 @@ and l0 l0 l4
 lim l2 8
 sum l2 g30 l2
 swd l2 l0
+lim l0 327680
+mov l2 l0
+jeq ecStackFault g29 g27
+sub g29 g29 g28
+psh l2
+lim l0 7079
+lim l4 65535
+and l0 l0 l4
+pop l2
+sum g29 g29 g28
+swd l2 l0
 jmp ecL20
 ecL19:
 lim l2 24
@@ -310,8 +354,30 @@ and l0 l0 l4
 lim l2 8
 sum l2 g30 l2
 swd l2 l0
+lim l0 327680
+mov l2 l0
+jeq ecStackFault g29 g27
+sub g29 g29 g28
+psh l2
+lim l0 7500
+lim l4 65535
+and l0 l0 l4
+pop l2
+sum g29 g29 g28
+swd l2 l0
 jmp ecL22
 ecL21:
+lim l0 327680
+mov l2 l0
+jeq ecStackFault g29 g27
+sub g29 g29 g28
+psh l2
+lim l0 0
+lim l4 65535
+and l0 l0 l4
+pop l2
+sum g29 g29 g28
+swd l2 l0
 lim l0 0
 lim l4 65535
 and l0 l0 l4

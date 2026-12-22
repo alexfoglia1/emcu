@@ -24,7 +24,9 @@ module emcu_soc(
 
 	 output logic psx_cmd,
 	 output logic psx_att,
-	 output logic psx_sclk
+	 output logic psx_sclk,
+	 
+	 output logic aux
 );
     logic [11:0] vga_rgb;
     logic [16:0] vga_vram_address;
@@ -44,6 +46,8 @@ module emcu_soc(
     logic [15:0] pad_buttons;
     logic pad_present;
     logic vga_vblank;
+	 
+	 logic [15:0] audio_freq;
 
     assign rst_debug = rst;
 
@@ -81,10 +85,13 @@ module emcu_soc(
                                .vga_vram_address(vga_vram_address),
                                .vga_vblank(vga_vblank),
                                .pad_present(pad_present),
-                               .pad_buttons(pad_buttons));
+                               .pad_buttons(pad_buttons),
+										 .tone(audio_freq));
 
     emcu_vga_ctrl vga_ctrl(.clk(clk), .rst(rst_to_mem), .rgb(vga_rgb), .vram_addr(vga_vram_address), .vga_hsync(vga_hsync), .vga_vsync(vga_vsync), .pin_r(vga_r), .pin_g(vga_g), .pin_b(vga_b), .vblank(vga_vblank));
 
+	 emcu_audio audio_ctrl(.clk(clk), .rst(rst_to_mem), .freq(audio_freq), .aux(aux));
+	 
     always_ff @(posedge clk) begin
         rst_to_cpu <= rst;
         rst_to_mem <= rst;

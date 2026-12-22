@@ -97,6 +97,8 @@ module emcu_mem_ctrl_ext(input logic mem_clk,
                          output logic [11:0] vga_palette_color_out,
                          input logic vga_vblank,
                          output logic [7:0] mem_rdata,
+								 
+								 output logic [15:0] tone,
                          
                          output logic mem_ready,
                          output logic mem_error,
@@ -151,6 +153,7 @@ module emcu_mem_ctrl_ext(input logic mem_clk,
     logic palette_byte_sel;
     logic [7:0] palette_color_in;
     logic [11:0] palette_color_out;
+	 logic [7:0] m_tone;
 
     logic [7:0] vga_vram_px_out;
 
@@ -187,6 +190,8 @@ module emcu_mem_ctrl_ext(input logic mem_clk,
             palette_enable <= 1'b0;
             palette_wr_en <= 1'b0;
             palette_byte_sel <= 1'b0;
+				m_tone <= 8'h0;
+				tone <= 16'h0;
             state <= READY;
         end
         else begin
@@ -230,7 +235,7 @@ module emcu_mem_ctrl_ext(input logic mem_clk,
                     mem_ready <= 1'b1;
                     mem_rdata <= uart_tx_fifo_len;
                 end
-			    MMAP_ADDR_TICKS_CNT, MMAP_ADDR_TICKS_CNT + 32'h1, MMAP_ADDR_TICKS_CNT + 32'h2, MMAP_ADDR_TICKS_CNT + 32'h3: begin
+					 MMAP_ADDR_TICKS_CNT, MMAP_ADDR_TICKS_CNT + 32'h1, MMAP_ADDR_TICKS_CNT + 32'h2, MMAP_ADDR_TICKS_CNT + 32'h3: begin
                     mem_ready <= 1'b1;
                     case (mmap_addr_to_read[1:0])
                         2'b00: mem_rdata <= ticks_count[7:0];
@@ -316,7 +321,15 @@ module emcu_mem_ctrl_ext(input logic mem_clk,
                     else if (mem_addr == MMAP_ADDR_VBLANK && !mem_write) begin
                         mem_ready <= 1'b1;
                         mem_rdata <= {7'h0, vga_vblank};
-                    end               
+                    end
+						  else if (mem_addr == MMAP_ADDR_TONE && mem_write) begin
+							mem_ready <= 1'b1;
+							m_tone <= mem_wdata;
+						  end
+						  else if (mem_addr == MMAP_ADDR_TONE + 32'h1 && mem_write) begin
+							mem_ready <= 1'b1;
+							tone <= {mem_wdata, m_tone};
+						  end
                     else begin
                         if ((mem_addr > 32'hffff && !palette_access && !vram_access))
                         begin
