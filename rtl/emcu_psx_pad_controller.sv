@@ -19,7 +19,7 @@ module emcu_psx_pad_controller(input  wire clk,
     } state_t;
 
     state_t state;
-    logic [6:0] prescaler;
+    logic [8:0] prescaler;
     logic [18:0] clk_counter;
     logic [7:0] tx_data;
     logic [2:0] byte_index;
@@ -44,13 +44,13 @@ module emcu_psx_pad_controller(input  wire clk,
             psx_att   <= 1'b1;
             psx_sclk  <= 1'b1;
             psx_cmd   <= 1'b1;
-            prescaler <= 7'h0;
+            prescaler <= 9'h0;
             clk_counter <= 19'h0;
             byte_index <= 3'h0;
             bit_index <= 3'h0;
             rx_data <= 8'h0;
             buttons_low <= 8'h0;
-				ack_meta  <= 1'b1;
+			ack_meta  <= 1'b1;
             ack_sync  <= 1'b1;
             data_meta <= 1'b1;
             data_sync <= 1'b1;
@@ -76,15 +76,15 @@ module emcu_psx_pad_controller(input  wire clk,
                 clk_counter <= clk_counter + 19'h1;
                 if (clk_counter == 19'd2499) begin
                     clk_counter <= 19'h0;
-                    prescaler <= 7'd0;
+                    prescaler <= 9'h0;
                     byte_index <= 3'h0;
                     bit_index <= 3'h0;
                     state <= TRANSFER;
                 end
             end
             TRANSFER: begin
-            if (prescaler == 7'd99) begin
-                prescaler <= 7'd0;
+            if (prescaler == 9'd499) begin
+                prescaler <= 9'h0;
                 psx_sclk <= ~psx_sclk;
 
                 if (psx_sclk) begin
@@ -108,7 +108,7 @@ module emcu_psx_pad_controller(input  wire clk,
                 end
             end
             else begin
-                    prescaler <= prescaler + 7'd1;
+                    prescaler <= prescaler + 9'd1;
             end
             end
             WAIT_ACK: begin
@@ -118,7 +118,7 @@ module emcu_psx_pad_controller(input  wire clk,
                         buttons_low <= rx_data;
 
                     byte_index <= byte_index + 3'd1;
-                    prescaler <= 7'd0;
+                    prescaler <= 9'h0;
                     clk_counter <= 19'd0;
                     state <= TRANSFER;
                 end

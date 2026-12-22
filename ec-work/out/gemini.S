@@ -1,6 +1,6 @@
 .data: base 49152
 .ecdata0 byte [18,0,255,15,254,1,72,15,147,15,229,15,127,9,0,0]
-.text: base 16384
+.text: base 20480
 lim fp 61440
 lim g30 61440
 lim g29 1024

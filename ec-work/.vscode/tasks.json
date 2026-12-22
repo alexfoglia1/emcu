@@ -37,7 +37,7 @@
             "id": "textBase",
             "type": "promptString",
             "description": "Text base address",
-            "default": "4000h"
+            "default": "5000h"
         },
         {
             "id": "dataBase",
