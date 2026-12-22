@@ -95,6 +95,7 @@ module emcu_mem_ctrl_ext(input logic mem_clk,
 
                          input logic [16:0] vga_vram_address,
                          output logic [11:0] vga_palette_color_out,
+                         input logic vga_vblank,
                          output logic [7:0] mem_rdata,
                          
                          output logic mem_ready,
@@ -311,6 +312,10 @@ module emcu_mem_ctrl_ext(input logic mem_clk,
                         else begin
                             mem_rdata <= 8'h0;
                         end
+                    end
+                    else if (mem_addr == MMAP_ADDR_VBLANK && !mem_write) begin
+                        mem_ready <= 1'b1;
+                        mem_rdata <= {7'h0, vga_vblank};
                     end               
                     else begin
                         if ((mem_addr > 32'hffff && !palette_access && !vram_access))
@@ -350,15 +355,15 @@ module emcu_mem_ctrl_ext(input logic mem_clk,
                                 ram_addr_to_read <= mem_addr;
 
                                 if (mem_write) begin
-												if (mem_addr <= MEM_ADDR_BOOTLOADER_END) begin
-													mem_ready <= 1'b1;
-													mem_error <= 1'b1;
-												end
-												else begin
-													ram_wr_en <= 1'b1;
-													ram_wdata <= mem_wdata;
-													mem_ready <= 1'b1;
-												end
+									if (mem_addr <= MEM_ADDR_BOOTLOADER_END) begin
+										mem_ready <= 1'b1;
+										mem_error <= 1'b1;
+									end
+									else begin
+										ram_wr_en <= 1'b1;
+										ram_wdata <= mem_wdata;
+										mem_ready <= 1'b1;
+									end
                                 end
                                 else begin
                                     state <= WAIT_RAM;

@@ -43,6 +43,7 @@ module emcu_soc(
     logic [31:0] ticks;
     logic [15:0] pad_buttons;
     logic pad_present;
+    logic vga_vblank;
 
     assign rst_debug = rst;
 
@@ -78,10 +79,11 @@ module emcu_soc(
                                .uart_rxd(uart_rxd),
                                .vga_palette_color_out(vga_rgb),
                                .vga_vram_address(vga_vram_address),
+                               .vga_vblank(vga_vblank),
                                .pad_present(pad_present),
                                .pad_buttons(pad_buttons));
 
-    emcu_vga_ctrl vga_ctrl(.clk(clk), .rst(rst_to_mem), .rgb(vga_rgb), .vram_addr(vga_vram_address), .vga_hsync(vga_hsync), .vga_vsync(vga_vsync), .pin_r(vga_r), .pin_g(vga_g), .pin_b(vga_b));
+    emcu_vga_ctrl vga_ctrl(.clk(clk), .rst(rst_to_mem), .rgb(vga_rgb), .vram_addr(vga_vram_address), .vga_hsync(vga_hsync), .vga_vsync(vga_vsync), .pin_r(vga_r), .pin_g(vga_g), .pin_b(vga_b), .vblank(vga_vblank));
 
     always_ff @(posedge clk) begin
         rst_to_cpu <= rst;

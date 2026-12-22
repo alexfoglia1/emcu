@@ -7,7 +7,8 @@ module emcu_vga_ctrl(input wire clk,
                      output logic vga_vsync,
                      output logic [3:0] pin_r,
                      output logic [3:0] pin_g,
-                     output logic [3:0] pin_b);
+                     output logic [3:0] pin_b,
+                     output logic vblank);
 
 logic [9:0] h_index;
 logic [9:0] v_index;
@@ -28,6 +29,7 @@ assign vsync   = !(v_index >= 490 && v_index < 492); // Active low
 assign visible = (h_index < 640 && v_index < 480);
 assign vga_hsync = hsync_d2;
 assign vga_vsync = vsync_d2;
+assign vblank = (v_index >= 480);
 
 assign pin_r = visible_d2 ? rgb[11:8] : 4'h0;
 assign pin_g = visible_d2 ? rgb[7:4]  : 4'h0;

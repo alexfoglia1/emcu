@@ -1,6 +1,7 @@
 #define UART_DATA_ADDR          0x10000
 #define UART_RX_COUNT_ADDR      0x10001
 #define TICKS_ADDR              0x20000
+#define VBLANK_ADDR             0x40000
 #define MEM_ADDR_VRAM_BASE      0xF0040000
 #define MEM_ADDR_VRAM_END       0xF0052BFF
 #define MEM_ADDR_PALETTE_BASE   0xF0060000
@@ -15,7 +16,8 @@
 #define INT_LOAD_PALETTE 4
 #define INT_LOAD_VRAM    5
 #define INT_RESET_VRAM   6
-#define INT_SLEEP_MICROS 7
+#define INT_VBLANK       7
+#define INT_SLEEP_MICROS 8
 
 void putchar(char c)
 {
@@ -67,7 +69,6 @@ void sleep(uint32_t microseconds)
 uint32_t load_vram(uint8_t* img, uint16_t x, uint16_t y,
                    uint16_t w, uint16_t h)
 {
-    uint32_t written = 0;
     uint32_t i;
     uint32_t j;
 
@@ -93,20 +94,18 @@ uint32_t load_vram(uint8_t* img, uint16_t x, uint16_t y,
         for (i = 0; i < width; i++)
         {
             dst[i] = src[i];
-            written++;
         }
 
         dst = dst + VRAM_WIDTH;
         src = src + w;
     }
 
-    return written;
+    return width*height;
 }
 
 uint32_t reset_vram(uint8_t color, uint16_t x, uint16_t y,
                    uint16_t w, uint16_t h)
 {
-    uint32_t written = 0;
     uint32_t i;
     uint32_t j;
 
@@ -130,13 +129,18 @@ uint32_t reset_vram(uint8_t color, uint16_t x, uint16_t y,
         for (i = 0; i < width; i++)
         {
             dst[i] = color;
-            written++;
         }
 
         dst = dst + VRAM_WIDTH;
     }
 
-    return written;
+    return width * height;
+}
+
+void wait_vblank()
+{
+    while (*(volatile uint8_t*)VBLANK_ADDR);
+    while (!(*(volatile uint8_t*)VBLANK_ADDR));
 }
 
 void main()
@@ -148,6 +152,7 @@ void main()
     __register_isr(INT_LOAD_PALETTE, load_palette);
     __register_isr(INT_LOAD_VRAM,    load_vram);
     __register_isr(INT_RESET_VRAM,   reset_vram);
+    __register_isr(INT_VBLANK,       wait_vblank);
     __register_isr(INT_SLEEP_MICROS, sleep);
 
     int i = 256;

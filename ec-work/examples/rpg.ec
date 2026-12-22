@@ -8,6 +8,7 @@
 #define INT_LOAD_PALETTE 4
 #define INT_LOAD_VRAM    5
 #define INT_RESET_VRAM   6
+#define INT_VBLANK       7
 
 #define VRAM_WIDTH   320
 #define VRAM_HEIGHT  240
@@ -44,11 +45,9 @@ void main()
     uint32_t y0 = VRAM_HEIGHT / 2 - SPRITE_HEIGHT / 2;
 
     uint16_t direction = 0;
-    uint16_t previous = 0;
 
     __int(INT_LOAD_PALETTE, palette, 256);
-    __int(INT_LOAD_VRAM, sprite_front, x0, y0,
-          SPRITE_WIDTH, SPRITE_HEIGHT);
+    __int(INT_LOAD_VRAM, sprite_front, x0, y0, SPRITE_WIDTH, SPRITE_HEIGHT);
 
     uint32_t ticks0 = __int(INT_TICKS);
     uint8_t* last_sprite = sprite_front;
@@ -87,18 +86,11 @@ void main()
             }
         }
         
-
-        if (1)
+        __int(INT_VBLANK);
         {
-            previous = direction;
-
             __int(INT_RESET_VRAM, 0, x0, y0, 16, 16);
-
-            if (direction == 0)
-            {
-                __int(INT_LOAD_VRAM, last_sprite, x0, y0, 16, 16);
-            }
-            else if (direction == PAD_LEFT)
+            
+            if (direction == PAD_LEFT)
             {
                 last_sprite = sprite_left;
                 if (x0 > SPRITE_WIDTH)
@@ -128,6 +120,10 @@ void main()
                 if (y0 < VRAM_HEIGHT - SPRITE_HEIGHT)
                     y0 = y0 + SPRITE_HEIGHT;                
                 __int(INT_LOAD_VRAM, sprite_front, x0, y0, 16, 16);
+            }
+            else
+            {
+                __int(INT_LOAD_VRAM, last_sprite, x0, y0, 16, 16);
             }
         }
     }
