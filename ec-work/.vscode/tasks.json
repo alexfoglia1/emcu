@@ -37,19 +37,19 @@
             "id": "textBase",
             "type": "promptString",
             "description": "Text base address",
-            "default": "5000h"
+            "default": "4000h"
         },
         {
             "id": "dataBase",
             "type": "promptString",
             "description": "Data base address",
-            "default": "C000h"
+            "default": "D000h"
         },
         {
             "id": "frameBase",
             "type": "promptString",
             "description": "Frame base address",
-            "default": "F000h"
+            "default": "E000h"
         }
     ]
 }

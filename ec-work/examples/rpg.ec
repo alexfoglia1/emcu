@@ -21,6 +21,7 @@
 
 #define Q 180000
 
+#define INT_PRINTF       0
 #define INT_TICKS        3
 #define INT_LOAD_PALETTE 4
 #define INT_LOAD_VRAM    5
@@ -50,28 +51,40 @@
 
 #define UPDATE_BTNS_US 10000
 
-#embed sprite_front "assets/sprite_front.bin"
-#embed sprite_back  "assets/sprite_back.bin"
-#embed sprite_left  "assets/sprite_left.bin"
-#embed sprite_right "assets/sprite_right.bin"
-#embed palette      "assets/palette_rpg.bin"
+#embed sprite_front     "assets/sprite_front.bin"
+#embed palette          "assets/font/palette_font.bin"
+
+#define MAX_SHOTS 16
 
 void main()
 {
     *(volatile uint16_t*)TONE_ADDR = 0;
+    __int(INT_RESET_VRAM, 0, 0, 0, 200, 200);
 
-    uint32_t x0 = VRAM_WIDTH / 2 - SPRITE_WIDTH / 2;
-    uint32_t y0 = VRAM_HEIGHT / 2 - SPRITE_HEIGHT / 2;
+    int32_t vy0 = -17;
+    int32_t a0 = 1;
 
-    uint16_t direction = 0;
+    int32_t vy = 0;
+    int32_t a = 0;
 
-    __int(INT_LOAD_PALETTE, palette, 256);
-    __int(INT_LOAD_VRAM, sprite_front, x0, y0, SPRITE_WIDTH, SPRITE_HEIGHT);
+    int32_t ground = VRAM_HEIGHT - SPRITE_HEIGHT;
+    int32_t y0 = ground;
+    int32_t x0 = VRAM_WIDTH / 2 - SPRITE_WIDTH / 2;
+    int32_t new_x = x0;
+    uint32_t shoots = 0;
 
+    uint32_t shoots_positions_x[MAX_SHOTS];
+    uint32_t shoots_positions_y[MAX_SHOTS];
+
+    for (int i = 0; i < MAX_SHOTS; i++)
+    {
+        shoots_positions_x[i] = 0;
+        shoots_positions_y[i] = 0;
+    }
     uint32_t ticks0 = __int(INT_TICKS);
-    uint8_t* last_sprite = sprite_front;
     while (1)
     {
+
         uint32_t ticks = __int(INT_TICKS);
 
         if (ticks - ticks0 >= UPDATE_BTNS_US)
@@ -80,76 +93,97 @@ void main()
 
             uint16_t pad = *(volatile uint16_t*)PSPAD;
 
-            if (pad & PAD_CIRCLE)
-                return;
-
-            if (pad & PAD_LEFT)
+            if (pad == 0)
             {
-                direction = PAD_LEFT;
-                *(volatile uint16_t*)TONE_ADDR = DO;
+                *(volatile uint16_t*)TONE_ADDR = 0;
+            }
+            else if (pad & PAD_CIRCLE)
+            {
+                *(volatile uint16_t*)TONE_ADDR = 0;                
+                return;
+            }
+            else if (pad & PAD_UP)
+            {
+                if (y0 == ground)
+                {
+                    vy = vy0;
+                    a = a0;
+                    *(volatile uint16_t*)TONE_ADDR = MI;
+                }
             }
             else if (pad & PAD_RIGHT)
             {
-                direction = PAD_RIGHT;
-                *(volatile uint16_t*)TONE_ADDR = RE;
+                if (x0 < VRAM_WIDTH - SPRITE_WIDTH)
+                {
+                    new_x = x0 + (SPRITE_WIDTH >> 1);
+                    *(volatile uint16_t*)TONE_ADDR = RE;
+                }
             }
-
-            else if (pad & PAD_UP)
+            else if (pad & PAD_LEFT)
             {
-                direction = PAD_UP;
-                *(volatile uint16_t*)TONE_ADDR = MI;
+                if (x0 > 0)
+                {
+                    new_x = x0 - (SPRITE_WIDTH >> 1);
+                    *(volatile uint16_t*)TONE_ADDR = SOL;
+                }
             }
-            else if (pad & PAD_DOWN)
+            else if (pad & PAD_CROSS)
             {
-                direction = PAD_DOWN;
-                *(volatile uint16_t*)TONE_ADDR = FA;
-            }
-            else
-            {
-                *(volatile uint16_t*)TONE_ADDR = 0;
-                direction = 0;
+                if (shoots < MAX_SHOTS)
+                {   
+                    shoots_positions_x[shoots] = new_x;
+                    shoots_positions_y[shoots] = y0;
+                    shoots = shoots + 1;
+                    *(volatile uint16_t*)TONE_ADDR = SI;
+                }
             }
         }
         
         __int(INT_VBLANK);
+        __int(INT_RESET_VRAM, 0, x0, y0, 16, 16);
+
+        vy = vy + a;
+        y0 = y0 + vy;
+        x0 = new_x;
+
+
+        if (y0 >= ground)
         {
-            __int(INT_RESET_VRAM, 0, x0, y0, 16, 16);
+            y0 = ground;
+            vy = 0;
+            a = 0;
+        }
 
-            if (direction == PAD_LEFT)
-            {
-                last_sprite = sprite_left;
-                if (x0 > SPRITE_WIDTH)
-                    x0 = x0 - SPRITE_WIDTH;
-                __int(INT_LOAD_VRAM, sprite_left, x0, y0, 16, 16);
-            }
-            else if (direction == PAD_RIGHT)
-            {
-                last_sprite = sprite_right;
+        if (y0 < 0)
+        {
+            y0 = 0;
+            vy = 0;
+            a = 1;
+        }
 
-                if (x0 < VRAM_WIDTH - SPRITE_WIDTH)
-                    x0 = x0 + SPRITE_WIDTH;
-                __int(INT_LOAD_VRAM, sprite_right, x0, y0, 16, 16);
-            }
-            else if (direction == PAD_UP)
-            {
-                last_sprite = sprite_back;
+        __int(INT_LOAD_VRAM, sprite_front, x0, y0, 16, 16);
 
-                if (y0 > SPRITE_HEIGHT)
-                    y0 = y0 - SPRITE_HEIGHT;
-                __int(INT_LOAD_VRAM, sprite_back, x0, y0, 16, 16);
-            }
-            else if (direction == PAD_DOWN)
+        uint32_t i_shoots;
+        uint8_t all_zero = 1;
+        for (i_shoots = 0; i_shoots < shoots; i_shoots++)
+        {
+            if (shoots_positions_x[i_shoots] > 0)
             {
-                last_sprite = sprite_front;
-
-                if (y0 < VRAM_HEIGHT - SPRITE_HEIGHT)
-                    y0 = y0 + SPRITE_HEIGHT;                
-                __int(INT_LOAD_VRAM, sprite_front, x0, y0, 16, 16);
-            }
-            else
-            {
-                __int(INT_LOAD_VRAM, last_sprite, x0, y0, 16, 16);
+                all_zero = 0;
+                __int(INT_RESET_VRAM, 0, shoots_positions_x[i_shoots], shoots_positions_y[i_shoots], 10, 3);
+                shoots_positions_x[i_shoots] = shoots_positions_x[i_shoots] + 10;
+                
+                if (shoots_positions_x[i_shoots] > VRAM_WIDTH)
+                {
+                    shoots_positions_x[i_shoots] = 0;
+                }
+                else
+                {
+                    __int(INT_RESET_VRAM, 255, shoots_positions_x[i_shoots], shoots_positions_y[i_shoots], 10, 3);
+                }
             }
         }
+
+        if (all_zero == 1) shoots = 0;
     }
 }

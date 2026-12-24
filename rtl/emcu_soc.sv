@@ -6,6 +6,20 @@ module emcu_soc(
     input wire clk,
     input wire rst,
 
+    // SDRAM
+    inout  wire  [15:0] DRAM_DQ,
+    output logic [12:0] DRAM_ADDR,
+    output logic [1:0]  DRAM_BA,
+
+    output logic DRAM_CLK,
+    output logic DRAM_CKE,
+    output logic DRAM_LDQM,
+    output logic DRAM_UDQM,
+    output logic DRAM_WE_N,
+    output logic DRAM_CAS_N,
+    output logic DRAM_RAS_N,
+    output logic DRAM_CS_N,
+
     output logic rst_debug,
     output logic uart_txd,
     input  logic uart_rxd,
@@ -47,7 +61,7 @@ module emcu_soc(
     logic pad_present;
     logic vga_vblank;
 	 
-	 logic [15:0] audio_freq;
+	logic [15:0] audio_freq;
 
     assign rst_debug = rst;
 
@@ -86,11 +100,22 @@ module emcu_soc(
                                .vga_vblank(vga_vblank),
                                .pad_present(pad_present),
                                .pad_buttons(pad_buttons),
-										 .tone(audio_freq));
+							   .tone(audio_freq),
+                               .dram_dq(DRAM_DQ),
+                               .dram_addr(DRAM_ADDR),
+                               .dram_ba(DRAM_BA),
+                               .dram_clk(DRAM_CLK),
+                               .dram_cke(DRAM_CKE),
+                               .dram_ldqm(DRAM_LDQM),
+                               .dram_udqm(DRAM_UDQM),
+                               .dram_we_n(DRAM_WE_N),
+                               .dram_cas_n(DRAM_CAS_N),
+                               .dram_ras_n(DRAM_RAS_N),
+                               .dram_ncs(DRAM_CS_N));
 
     emcu_vga_ctrl vga_ctrl(.clk(clk), .rst(rst_to_mem), .rgb(vga_rgb), .vram_addr(vga_vram_address), .vga_hsync(vga_hsync), .vga_vsync(vga_vsync), .pin_r(vga_r), .pin_g(vga_g), .pin_b(vga_b), .vblank(vga_vblank));
 
-	 emcu_audio audio_ctrl(.clk(clk), .rst(rst_to_mem), .freq(audio_freq), .aux(aux));
+	emcu_audio audio_ctrl(.clk(clk), .rst(rst_to_mem), .freq(audio_freq), .aux(aux));
 	 
     always_ff @(posedge clk) begin
         rst_to_cpu <= rst;

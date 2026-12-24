@@ -56,7 +56,7 @@ jmp 0
 fwPrint:
 pop l0
 sum g29 g29 g28
-lim l1 65536
+lim l1 F6000000h
 fwPrintNext:
 lby l2 l0
 jeq fwReturn l2 g27
@@ -66,8 +66,8 @@ jmp fwPrintNext
 
 // INT 1 - getchar()
 fwGet:
-lim l0 65537
-lim l1 65536
+lim l0 F6000001h
+lim l1 F6000000h
 fwGetWait:
 lby l2 l0
 jeq fwGetWait l2 g27
@@ -78,13 +78,13 @@ ret
 fwPut:
 pop l0
 sum g29 g29 g28
-lim l1 65536
+lim l1 F6000000h
 sby l1 l0
 ret
 
 // INT 3 - getticks()
 fwTicks:
-lim l0 131072
+lim l0 F7000000h
 lln g31 l0
 ret
 
@@ -296,7 +296,7 @@ ret
 
 // INT 7 - aspetta un nuovo fronte 0 -> 1 di VBLANK.
 fwVBlank:
-lim l0 262144
+lim l0 F9000000h
 fwWaitLow:
 lby l1 l0
 jne fwWaitLow l1 g27
@@ -311,7 +311,7 @@ fwSleep:
 pop l0
 sum g29 g29 g28
 jeq fwReturn l0 g27
-lim l1 131072
+lim l1 F7000000h
 lim l2 65535
 lim l3 16
 lln l4 l1

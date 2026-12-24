@@ -90,6 +90,19 @@ module emcu_mem_ctrl_ext(input logic mem_clk,
                          input logic [31:0] mem_addr,
                          input logic [7:0] mem_wdata,
 
+                         inout  wire [15:0] dram_dq,
+                         output logic [12:0] dram_addr,
+                         output logic [1:0]  dram_ba,
+
+                         output logic dram_clk,
+                         output logic dram_cke,
+                         output logic dram_ldqm,
+                         output logic dram_udqm,
+                         output logic dram_we_n,
+                         output logic dram_cas_n,
+                         output logic dram_ras_n,
+                         output logic dram_ncs,
+
                          input logic [31:0] ticks_count,
                          output logic rd_ticks,
 
@@ -98,7 +111,7 @@ module emcu_mem_ctrl_ext(input logic mem_clk,
                          input logic vga_vblank,
                          output logic [7:0] mem_rdata,
 								 
-								 output logic [15:0] tone,
+						 output logic [15:0] tone,
                          
                          output logic mem_ready,
                          output logic mem_error,
@@ -115,12 +128,15 @@ module emcu_mem_ctrl_ext(input logic mem_clk,
         WAIT_MMAP,
         READ_MMAP,
         WAIT_RAM,
+        WAIT_DRAM_WRITE,
+        WAIT_DRAM_READ,
         WAIT_VRAM,
         WAIT_PALETTE,
         READ_RAM,
         READ_VRAM,
         READ_PALETTE,
-        READY
+        READY,
+        ISSUE_DRAM
     } mem_ctrl_state_t;
 
     logic [7:0] uart_tx_byte; // The byte to UART transmit
@@ -153,11 +169,29 @@ module emcu_mem_ctrl_ext(input logic mem_clk,
     logic palette_byte_sel;
     logic [7:0] palette_color_in;
     logic [11:0] palette_color_out;
-	 logic [7:0] m_tone;
+	logic [7:0] m_tone;
 
     logic [7:0] vga_vram_px_out;
 
+    logic dram_req;
+    logic dram_wr_en;
+
+    logic dram_byte_sel;
+    logic [15:0] dram_wdata;
+    logic [15:0] dram_rdata;
+    logic [1:0] dram_byte_en;
+    logic [31:0] dram_offset;
+    logic [24:0] dram_full_addr;
+    logic dram_busy;
+    logic dram_done;
+    logic dram_initalized;
+    assign dram_offset = mem_addr - MEM_ADDR_SDRAM_BASE;
+
     emcu_ram m_ram(.clk(mem_clk), .enable(ram_enable), .write_enable(ram_wr_en), .addr(ram_addr_to_read), .wdata(ram_wdata), .rdata(ram_rdata));
+    emcu_sdram_ctrl m_sdram(.clk(mem_clk), .rst(mem_rst),
+                            .dram_dq(dram_dq), .dram_clk(dram_clk), .dram_ba(dram_ba), .dram_addr(dram_addr), .dram_cke(dram_cke), .dram_ldqm(dram_ldqm), .dram_udqm(dram_udqm), .dram_we_n(dram_we_n), .dram_cas_n(dram_cas_n), .dram_ras_n(dram_ras_n), .dram_ncs(dram_ncs),
+                            .req(dram_req), .write_enable(dram_wr_en), .byte_enable(dram_byte_en), .rdata(dram_rdata), .wdata(dram_wdata), .addr(dram_full_addr), .busy(dram_busy), .done(dram_done), .init_done(dram_initalized)
+                            );
 
     emcu_uart m_uart(.clk(mem_clk), .rst(mem_rst), .tx(uart_tx_request), .rx(uart_rx_request), .uart_rx_fifo_len(uart_rx_fifo_len),
                      .tx_byte(uart_tx_byte), .rx_byte(uart_rx_byte), .txd(uart_txd), .rxd(uart_rxd), .uart_tx_fifo_len(uart_tx_fifo_len));
@@ -190,8 +224,16 @@ module emcu_mem_ctrl_ext(input logic mem_clk,
             palette_enable <= 1'b0;
             palette_wr_en <= 1'b0;
             palette_byte_sel <= 1'b0;
-				m_tone <= 8'h0;
-				tone <= 16'h0;
+			m_tone <= 8'h0;
+			tone <= 16'h0;
+
+            dram_req <= 1'b0;
+            dram_wr_en <= 1'b0;
+            dram_wdata <= 16'h0;
+            dram_byte_en <= 2'b11;
+            dram_full_addr <= 25'h0;
+            dram_byte_sel <= 1'b0;
+
             state <= READY;
         end
         else begin
@@ -207,6 +249,8 @@ module emcu_mem_ctrl_ext(input logic mem_clk,
             vram_wr_en <= 1'b0;
             palette_enable <= 1'b0;
             palette_wr_en <= 1'b0;
+
+            // Dram full addr deve rimanere stabile, perchè in piu cicli di clock mi campiona una volta bank e row, poi column
             case (state)
             WAIT_MMAP: begin
                 state <= READ_MMAP;
@@ -235,7 +279,7 @@ module emcu_mem_ctrl_ext(input logic mem_clk,
                     mem_ready <= 1'b1;
                     mem_rdata <= uart_tx_fifo_len;
                 end
-					 MMAP_ADDR_TICKS_CNT, MMAP_ADDR_TICKS_CNT + 32'h1, MMAP_ADDR_TICKS_CNT + 32'h2, MMAP_ADDR_TICKS_CNT + 32'h3: begin
+					MMAP_ADDR_TICKS_CNT, MMAP_ADDR_TICKS_CNT + 32'h1, MMAP_ADDR_TICKS_CNT + 32'h2, MMAP_ADDR_TICKS_CNT + 32'h3: begin
                     mem_ready <= 1'b1;
                     case (mmap_addr_to_read[1:0])
                         2'b00: mem_rdata <= ticks_count[7:0];
@@ -272,8 +316,34 @@ module emcu_mem_ctrl_ext(input logic mem_clk,
                 mem_ready <= 1'b1;
                 palette_enable <= 1'b0;
             end
+            ISSUE_DRAM: begin
+                if (!dram_busy) begin // Potrebbe essere scattato un refresh timeout per cui la SDRAM mi potrebbe dare busy ora
+                    dram_req <= 1'b0;
+
+                    if (dram_wr_en)
+                        state <= WAIT_DRAM_WRITE;
+                    else
+                        state <= WAIT_DRAM_READ;
+                end
+            end            
+            WAIT_DRAM_WRITE: begin
+                if (dram_done) begin
+                    state <= READY;
+                    mem_ready <= 1'b1;
+                end
+            end
+            WAIT_DRAM_READ: begin
+                if (dram_done) begin
+                    state <= READY;
+                    mem_rdata <= dram_byte_sel ?
+                                dram_rdata[15:8] :
+                                dram_rdata[7:0];
+                    mem_ready <= 1'b1;
+                end
+            end
             READY: begin
                 if (mem_req && !mem_ready) begin
+                    /** MMIO **/
                     if (mem_addr == MMAP_ADDR_UART_IO && mem_write)  begin
                         uart_tx_request <= 1'b1;
                         uart_tx_byte <= mem_wdata;
@@ -331,12 +401,28 @@ module emcu_mem_ctrl_ext(input logic mem_clk,
 							tone <= {mem_wdata, m_tone};
 						  end
                     else begin
-                        if ((mem_addr > 32'hffff && !palette_access && !vram_access))
+                        if ((mem_addr > MEM_ADDR_M9K_END && !palette_access && !vram_access))
                         begin
-                            mem_ready <= 1'b1;
-                            mem_error <= 1'b1;
+                            if (mem_addr > MEM_ADDR_SDRAM_END) begin
+                                mem_ready <= 1'b1;
+                                mem_error <= 1'b1;
+                            end
+                            else begin
+                                /** SDRAM **/
+                                if (dram_initalized && !dram_busy) begin
+                                    dram_full_addr <= dram_offset[25:1];
+                                    dram_byte_sel <= mem_addr[0];
+                                    dram_byte_en <= mem_addr[0] ? 2'b10 : 2'b01;
+                                    dram_wdata <= {2{mem_wdata}};
+                                    dram_wr_en <= mem_write;
+                                    dram_req <= 1'b1;
+
+                                    state <= ISSUE_DRAM;
+                                end
+                            end
                         end
                         else begin
+                            /** M9K **/
                             if (vram_access) begin
                                 vram_enable <= 1'b1;
                                 vram_address <= mem_addr[16:0];

@@ -1,8 +1,8 @@
 .text: base 0
 
-lim l0 65536
-lim l1 65536
-lim l2 65537
+lim l0 F6000000h
+lim l1 F6000000h
+lim l2 F6000001h
 lim l6 0
 lim l7 1
 lim l18 10
@@ -15,8 +15,8 @@ lim l19 '0'
 lim l20 4080
 lim l22 0
 lim l24 4096
-lim l25 65536
-lim l30 61440
+lim l25 04010000h
+lim l30 0400F000h
 
 lim g0 'A'
 lim g1 'B'
@@ -249,7 +249,7 @@ boot_run:
     sby l0 g13
     sby l0 g27
     sby l0 g26
-    lim l5 65538
+    lim l5 F6000002h
 
 wait_tx_empty:
     lby l13 l5
