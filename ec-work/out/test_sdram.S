@@ -1,11 +1,11 @@
-.text: base 16384
-lim fp 57344
-lim g30 57344
-lim g29 2048
+.text: base 131072
+lim fp 524288
+lim g30 524288
+lim g29 16662528
 lim g28 1
 lim g27 0
 lim g26 2147483648
-lim g25 21311
+lim g25 135999
 jal ecFn1
 ecDone:
 jmp 0

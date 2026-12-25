@@ -2,8 +2,8 @@
 #define SPRITE_HEIGHT 16
 #define SPRITE_SIZE SPRITE_WIDTH * SPRITE_HEIGHT
 
-#define PSPAD     0x30000
-#define TONE_ADDR 0x50000 
+#define PSPAD     0xF8000000
+#define TONE_ADDR 0xFA000000 
 
 #define DO   5618
 #define RE   6306
@@ -60,6 +60,7 @@ void main()
 {
     *(volatile uint16_t*)TONE_ADDR = 0;
     __int(INT_RESET_VRAM, 0, 0, 0, 200, 200);
+    __int(INT_LOAD_PALETTE, palette, 256);
 
     int32_t vy0 = -17;
     int32_t a0 = 1;
@@ -131,8 +132,8 @@ void main()
             {
                 if (shoots < MAX_SHOTS)
                 {   
-                    shoots_positions_x[shoots] = new_x;
-                    shoots_positions_y[shoots] = y0;
+                    shoots_positions_x[shoots] = new_x + 11;
+                    shoots_positions_y[shoots] = y0 + 3;
                     shoots = shoots + 1;
                     *(volatile uint16_t*)TONE_ADDR = SI;
                 }
