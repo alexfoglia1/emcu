@@ -25,6 +25,11 @@ emcu-asm.exe example.S -o example.eelf
 emcu-run.exe example.eelf
 ```
 
+```sh
+ecc.exe example.eC -o example.eelf
+emcu-run.exe example.eelf
+```
+
 ## Example
 
 ```asm
@@ -36,7 +41,17 @@ end:
     jmp end
 ```
 
-After executing the addition, L2 contains 30. The final loop deliberately keeps the CPU running; there is no HALT instruction.
+```C
+void main() {
+    uint32_t a = 10;
+	uint32_t b = 20;
+	uint32_t c = a + b;
+}
+```
+
+
+After executing the addition, L2/c contains 30. The final loop deliberately keeps the CPU running; there is no HALT instruction.
+The ecc compiler interprets a return from main as a jump to address 0, where the bootloader shall always be.
 
 ## Documentation
 
@@ -50,6 +65,4 @@ After executing the addition, L2 contains 30. The final loop deliberately keeps 
 
 ## Project status
 
-The v2 functional model, assembler, runtime and debugger are operational. Example applications include prime-number generation, Pong, Breakout, Snake and Tetris. The physical implementation is a separate development phase, targeting the Terasic DE10-Lite (MAX 10 FPGA). Hardware timing, memory controllers and peripheral interfaces are not yet specified or validated.
-
-These documents describe the v2 reference architecture from the available source snapshot and author-defined conventions. They are not a claim of hardware conformance or a verification of the current remote Git revisions.
+The v2 functional model, assembler, compiler, runtime and debugger are operational. The physical implementation targeting the Terasic DE10-Lite (MAX 10 FPGA) is full-compliant with software emulator.
