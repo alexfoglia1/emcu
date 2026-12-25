@@ -1,5 +1,5 @@
-#define TONE_ADDR 0x50000
-#define PSPAD 0x30000
+#define TONE_ADDR 0xFA000000
+#define PSPAD 0xF8000000
 #define PAD_UP 0x0010
 #define PAD_DOWN 0x0040
 #define PAD_CIRCLE 0x2000
