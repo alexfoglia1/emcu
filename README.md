@@ -44,8 +44,8 @@ end:
 ```C
 void main() {
     uint32_t a = 10;
-	uint32_t b = 20;
-	uint32_t c = a + b;
+uint32_t b = 20;
+uint32_t c = a + b;
 }
 ```
 
