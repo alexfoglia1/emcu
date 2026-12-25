@@ -52,7 +52,7 @@
 #define UPDATE_BTNS_US 10000
 
 #embed sprite_front     "assets/sprite_front.bin"
-#embed palette          "assets/font/palette_font.bin"
+#embed palette          "assets/palette.bin"
 
 #define MAX_SHOTS 16
 
