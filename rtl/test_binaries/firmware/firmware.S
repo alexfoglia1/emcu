@@ -402,34 +402,21 @@ pop l1
 pop l0
 lim l2 2
 sum g29 g29 l2
+
+// Escludi negativi e zero
 and l3 l1 g26
 jne fwReturn l3 g27
 jeq fwReturn l1 g27
+
+// Clamp a 256 colori
 lim l3 256
 jlt fwPalReady l1 l3
 mov l1 l3
+
 fwPalReady:
+mul l1 l1 l2
 lim l3 F0060000h
-lim l4 4
-lim l5 3
-and l5 l0 l5
-jne fwPalWord l5 g27
-fwPalPair:
-jlt fwPalWord l1 l2
-lln l6 l0
-sln l3 l6
-sum l0 l0 l4
-sum l3 l3 l4
-sub l1 l1 l2
-jne fwPalPair l1 g27
-ret
-fwPalWord:
-lwd l6 l0
-swd l3 l6
-sum l0 l0 l2
-sum l3 l3 l2
-sub l1 l1 g28
-jne fwPalWord l1 g27
+mcp l1 l3 l0
 ret
 
 // INT 5 - load_vram(img,x,y,w,h)
@@ -483,72 +470,27 @@ sum l6 l6 l1
 lim l9 F0040000h
 sum l6 l6 l9
 
-// l9=4, l10=16. Passi dopo i primi 12 byte del percorso da 16.
-lim l9 4
-lim l10 16
-lim l11 3
-jne fwFillSetup l8 g27
-orr l12 l0 l6
-orr l12 l12 l3
-and l12 l12 l11
-jne fwCopyBytes l12 g27
-jne fwCopyGeneral l5 l10
-lim l11 308
-lim l12 12
-sub l12 l3 l12
+jne fwFillInit l8 g27
 
-fwCopy16:
-lln l13 l0
-sln l6 l13
-sum l0 l0 l9
-sum l6 l6 l9
-lln l13 l0
-sln l6 l13
-sum l0 l0 l9
-sum l6 l6 l9
-lln l13 l0
-sln l6 l13
-sum l0 l0 l9
-sum l6 l6 l9
-lln l13 l0
-sln l6 l13
-sum l0 l0 l12
-sum l6 l6 l11
-sub l4 l4 g28
-jne fwCopy16 l4 g27
+// INT 5 - MCP
+// l0 = sorgente
+// l3 = passo sorgente originale
+// l4 = numero righe visibili
+// l5 = larghezza visibile
+// l6 = destinazione
+// l7 = passo VRAM (320)
+
+// Se entrambe le immagini sono contigue,
+// trasferisco tutto con una singola MCP
+jne fwCopyRow l5 l7
+jne fwCopyRow l3 l7
+
+mcp g31 l6 l0
 jmp fwCopyDone
 
-// Copia generale. Ogni riga riparte da img + j*w anche con clipping.
-fwCopyGeneral:
-and l11 l5 l11
-sub l12 l5 l11
-jmp fwCopySteps
-fwCopyBytes:
-mov l12 g27
-mov l11 l5
-fwCopySteps:
-sub l7 l7 l5
-sub l3 l3 l5
+// Copia riga per riga
 fwCopyRow:
-sum l14 l6 l12
-jeq fwCopyTail l12 g27
-fwCopyLong:
-lln l13 l0
-sln l6 l13
-sum l0 l0 l9
-sum l6 l6 l9
-jne fwCopyLong l6 l14
-jeq fwCopyNext l11 g27
-fwCopyTail:
-sum l14 l6 l11
-fwCopyByte:
-lby l13 l0
-sby l6 l13
-sum l0 l0 g28
-sum l6 l6 g28
-jne fwCopyByte l6 l14
-
-fwCopyNext:
+mcp l5 l6 l0
 sum l0 l0 l3
 sum l6 l6 l7
 sub l4 l4 g28
@@ -557,6 +499,12 @@ jne fwCopyRow l4 g27
 fwCopyDone:
 jne fwVPrintNext l15 g27
 ret
+
+// Costanti necessarie alla vecchia fill
+fwFillInit:
+lim l9 4
+lim l10 16
+lim l11 3
 
 // Replica indice nei quattro byte senza overflow signed.
 fwFillSetup:

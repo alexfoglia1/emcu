@@ -37,8 +37,9 @@ typedef enum logic [7:0] {
 	_JRG        = 8'h21, // Jump to register value
 	_SHL        = 8'h22, // Shift left register
 	_SHR        = 8'h23, // Shift right register
+    _MCP        = 8'h24, // Memcpy
 
-    OPCODE_SIZE = 8'h24
+    OPCODE_SIZE = 8'h25
 } emcu_opcode_t;
 
 typedef enum logic[8:0]

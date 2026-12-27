@@ -22,25 +22,6 @@ module emcu_hexdec_builtin_led(input logic[3:0] to_encode, output logic[7:0] dec
 	end
 endmodule
 
-module emcu_counter(input wire clk,
-					input wire rst,
-					output logic[25:0] counter);
-
-	always_ff @(posedge clk or posedge rst)
-	begin
-		if (rst) begin
-			counter <= 26'h0;
-		end else begin
-			if (counter == 26'd49999999) begin
-				counter <= 26'h0;
-			end
-			else begin
-				counter <= counter + 26'h1;
-			end
-		end
-	end
-endmodule
-
 module emcu_pc(input wire clk,
 			   input wire rst,
 			   input wire increment,
@@ -385,6 +366,137 @@ module emcu_instr_dec(
 	assign op3_All = instruction[103:72];
 endmodule
 
+module emcu_memcpy_unit(
+	input wire clk,
+	input wire rst,
+
+	input logic en,
+
+	input logic extmem_ready,
+	input logic extmem_err,
+	input logic [7:0] extmem_rdata,
+
+	output logic extmem_req,
+	output logic extmem_write,
+	output logic [31:0] extmem_addr,
+	output logic [7:0] extmem_wdata,
+
+	input logic[31:0] memcpy_size,
+	input logic[31:0] memcpy_src,
+	input logic[31:0] memcpy_dst,
+	
+
+	output logic done,
+	output logic err
+);
+	typedef enum logic[1:0] { 
+		IDLE,
+		READ_SOURCE,
+		WAIT_SOURCE,
+		WAIT_DEST
+	} memcpy_state_t;
+
+	logic [31:0] size;
+	logic [31:0] src;
+	logic [31:0] dst;
+
+	memcpy_state_t state;
+	always_ff @( posedge clk or posedge rst ) begin
+		if (rst) begin
+			done <= 1'b0;
+			err <= 1'b0;
+
+			extmem_req <= 1'b0;
+			extmem_write <= 1'b0;
+			extmem_addr <= 32'h0;
+			extmem_wdata <= 8'h0;
+			
+			size <= 32'h0;
+			src <= 32'h0;
+			dst <= 32'h0;
+
+			state <= IDLE;
+		end
+		else begin
+			done <= 1'b0;
+			err <= 1'b0;
+
+			case (state) 
+			IDLE: begin
+				if (en) begin
+					if (memcpy_size == 32'h0) begin
+						done <= 1'b1;
+					end
+					else begin
+						size <= memcpy_size;
+						src <= memcpy_src;
+						dst <= memcpy_dst;
+
+						state <= READ_SOURCE;
+					end
+				end
+			end
+			READ_SOURCE: begin
+				extmem_req <= 1'b1;
+				extmem_addr <= src;
+				extmem_write <= 1'b0;
+				extmem_wdata <= 8'h0;
+
+				state <= WAIT_SOURCE;
+			end
+			WAIT_SOURCE: begin
+				if (extmem_err) begin
+					state <= IDLE;
+					done <= 1'b1;
+					err <= 1'b1;
+					extmem_req <= 1'b0;
+				end				
+				else begin
+					if (extmem_ready) begin
+						extmem_req <= 1'b1;
+						extmem_addr <= dst;
+						extmem_write <= 1'b1;
+						extmem_wdata <= extmem_rdata;
+
+						state <= WAIT_DEST;
+					end
+				end
+			end
+			WAIT_DEST: begin
+				if (extmem_err) begin
+					state <= IDLE;
+					done <= 1'b1;
+					err <= 1'b1;
+					extmem_req <= 1'b0;
+				end
+				else begin
+					if (extmem_ready) begin
+
+						dst <= dst + 32'h1;
+						src <= src + 32'h1;
+
+						size <= size - 32'h1;
+
+						if (size == 32'h1) begin
+							extmem_req <= 1'b0;
+							done <= 1'b1;
+							state <= IDLE;
+						end
+						else begin
+							extmem_req <= 1'b1;
+							extmem_addr <= src + 32'h1;
+							extmem_write <= 1'b0;
+
+							state <= WAIT_SOURCE;
+						end
+					end
+				end
+			end
+			endcase
+		end
+	end
+endmodule
+
 module emcu_memory(
 	/** From CPU internal **/
 	input wire clk,
@@ -553,7 +665,10 @@ module emcu_cpu_control(input logic clk,										// Clock da esterno
 						input logic[31:0] op2_All,								// La CPU mi ha detto qual è il valore dell'operando 2 fetchato
 						input logic[31:0] op3_All,								// La CPU mi ha detto qual è il valore dell'operando 3 fetchato
 						input logic[31:0] program_counter,						// La CPU mi ha detto il suo attuale valore di program counter
-						
+
+						input logic [31:0] rf_read_data_1,						// La CPU mi ha detto cosa ha letto da rf_read_addr_1
+						input logic [31:0] rf_read_data_2,						// La CPU mi ha detto cosa ha letto da rf_read_addr_2
+					
 						input logic alu_busy,									// La CPU mi ha detto se la ALU deve completare la sua operazione
 						input logic alu_done,									// La CPU mi ha detto se la ALU ha completato la sua operazione
 						input logic alu_zero_div,								// La CPU mi ha detto se la ALU ha asserito err division by zero
@@ -586,6 +701,14 @@ module emcu_cpu_control(input logic clk,										// Clock da esterno
 						output logic[31:0] store_rf_value,						// Dirà alla CPU quale valore o lettura da registro salvare nel registro da aggiornare
 						output logic store_rf_source,							// Dirà alla CPU se store_rf_value è da considerarsi fornito da logica di controllo (memoria o ALU) oppure è un valore da leggere in RF
 
+						output logic memcpy_enable,								// Dirà alla CPU se abilitare memcpy
+						input logic memcpy_done,								// La CPU mi ha detto se memcpy è completato
+						input logic memcpy_fault,								// La CPU mi ha detto se memcpy ha fallito
+						output logic [31:0]	memcpy_size,						// Dirà alla CPU la dimensione della memcpy
+						output logic [31:0] memcpy_dst,			 				// Dirà alla CPU la destinazione della memcpy
+						output logic [31:0] memcpy_src,							// Dirà alla CPU la sorgente della memcpy
+						output logic memcpy_bus_owner,							// Comunica alla CPU chi è che deve detenere il bus con la memoria tra emcu_memcpy e emcu_mem
+						
 						output logic fault,										// Comunica alla CPU di trovarsi in FAULT
 						output logic [8:0] err_reg,								// Comunica alla CPU il valore del registro REGERR
 						input logic halt_request,								// La CPU mi ha detto se il debugger ha comandato "halt"
@@ -610,7 +733,15 @@ module emcu_cpu_control(input logic clk,										// Clock da esterno
 	HALT
 	} cpu_ctrl_state_t;	
 
+	typedef enum logic [1:0] {
+		MEMCPY_IDLE,
+		MEMCPY_READ_OP1_OP2,
+		MEMCPY_READ_OP3,
+		MEMCPY_TRANSFER
+	} execute_memcpy_state_t;
+
 	cpu_ctrl_state_t state;
+	execute_memcpy_state_t memcpy_state;
 
 	logic single_step;
 	logic local_halt;
@@ -649,6 +780,11 @@ module emcu_cpu_control(input logic clk,										// Clock da esterno
 			store_rf_source <= 1'b0;
 			rf_increment_sp <= 1'b0;
 			rf_decrement_sp <= 1'b0;
+			memcpy_state <= MEMCPY_IDLE;
+			memcpy_enable <= 1'b0;
+			memcpy_size <= 32'h0;
+			memcpy_src <= 32'h0;
+			memcpy_dst <= 32'h0;
 
 			fault <= 1'b0;
 			single_step <= 1'b0;
@@ -665,13 +801,14 @@ module emcu_cpu_control(input logic clk,										// Clock da esterno
 				enable_alu <= 1'b0;
 				store_rf_source <= 1'b0;
 				load_address_from_ivt <= 1'b0;
+				memcpy_enable <= 1'b0;
 
 				store_rf <= 1'b0;
 				rf_increment_sp <= 1'b0;
 				rf_decrement_sp <= 1'b0;
 			
 				if (halt_request) begin
-					local_halt = 1'b1;
+					local_halt <= 1'b1;
 				end
 				
 				case (state)
@@ -689,7 +826,7 @@ module emcu_cpu_control(input logic clk,										// Clock da esterno
 					end
 				end
 				FETCH : begin
-					if (local_halt) begin
+					if (local_halt || halt_request) begin
 						local_halt <= 1'b0;
 						state <= HALT;
 					end
@@ -760,8 +897,20 @@ module emcu_cpu_control(input logic clk,										// Clock da esterno
 							state <= FAULT;
 						end
 					end
+					_NOT: begin
+						if (op1_All >= 64 || op2_All >= 64) begin
+							err_reg <= err_reg | ERR_RF_OOB;
+							state <= FAULT;
+						end
+					end
 					_JEQ, _JNE, _JGT, _JLT: begin
 						if (op2_All >= 64 || op3_All >= 64) begin
+							err_reg <= (err_reg | ERR_RF_OOB);
+							state <= FAULT;
+						end
+					end
+					_MCP: begin
+						if (op1_All >= 64 || op2_All >= 64 || op3_All >= 64) begin
 							err_reg <= (err_reg | ERR_RF_OOB);
 							state <= FAULT;
 						end
@@ -785,7 +934,41 @@ module emcu_cpu_control(input logic clk,										// Clock da esterno
 							state <= WR_BACK;
 						end
 					end
-					_SUM, _SUB, _MUL, _DIV, _SHL, _SHR, _AND, _ORR, _XOR, _NOR, _NND: begin
+					_MCP: begin
+						state <= EXECUTE;
+						if (memcpy_state == MEMCPY_IDLE) begin
+							rf_source_1_sel <= 2'h0;
+							rf_source_2_sel <= 2'h1;
+							memcpy_state <= MEMCPY_READ_OP1_OP2;
+						end
+						else if (memcpy_state == MEMCPY_READ_OP1_OP2) begin
+							memcpy_size <= rf_read_data_1;
+							memcpy_dst <= rf_read_data_2;
+
+							rf_source_1_sel <= 2'h2;
+							memcpy_state <= MEMCPY_READ_OP3;
+						end
+						else if (memcpy_state == MEMCPY_READ_OP3) begin
+							memcpy_src <= rf_read_data_1;
+							memcpy_state <= MEMCPY_TRANSFER;
+							memcpy_enable <= 1'b1;
+						end
+						else begin
+							/** Memcpy transfer **/
+							if (memcpy_fault) begin
+								err_reg <= (err_reg | ERR_UNVALID_PTR);
+								state <= FAULT;
+							end
+							else begin
+								if (memcpy_done) begin
+									state <= check_fetch_or_halt(single_step);
+									memcpy_state <= MEMCPY_IDLE;
+									cpu_increment_pc <= 1'b1;
+								end
+							end
+						end
+					end
+					_SUM, _SUB, _MUL, _DIV, _SHL, _SHR, _AND, _ORR, _XOR, _NOR, _NND, _NOT: begin
 						if (alu_busy) begin
 							state <= EXECUTE;
 						end
@@ -824,8 +1007,11 @@ module emcu_cpu_control(input logic clk,										// Clock da esterno
 						/** Gli errori di ALU sono anche mutuamente esclusivi **/
 						if (alu_invalid_opcode)
 							err_reg <= (err_reg | ERR_ALU_INV_OP);
-						else if (alu_zero_div)
+						else if (alu_zero_div) begin
 							err_reg <= (err_reg | ERR_ALU_ZERO_DIV);
+							cpu_increment_pc <= 1'b1;
+        					state <= check_fetch_or_halt(single_step);
+						end
 						else if (alu_overflow)
 							err_reg <= (err_reg | ERR_ALU_OVERFLOW);
 						else if (alu_underflow)
@@ -890,14 +1076,11 @@ module emcu_cpu_control(input logic clk,										// Clock da esterno
 						store_rf_register <= op1_All[8:0]; // lim può vedere tutti e 9 i bit dei registri perchè puoi fare lim fp <indirizzo>
 						store_rf_value <= op2_All;
 					end
-					_SUM, _SUB, _MUL, _DIV, _SHL, _SHR, _AND, _ORR, _XOR, _NOR, _NND: begin
+					_SUM, _SUB, _MUL, _DIV, _SHL, _SHR, _AND, _ORR, _XOR, _NOR, _NND, _NOT: begin
 						cpu_increment_pc <= 1'b1;
-						if (!(opcode == _DIV && alu_zero_div))
-						begin
-							store_rf <= 1'b1;
-							store_rf_register <= op1_All[5:0];
-							store_rf_value <= last_alu_result;
-						end
+						store_rf <= 1'b1;
+						store_rf_register <= op1_All[5:0];
+						store_rf_value <= last_alu_result;
 					end
 					_SBY : begin
 						enable_mem <= 1'b1;
@@ -1056,6 +1239,8 @@ module emcu_cpu_control(input logic clk,										// Clock da esterno
 				endcase
 		end
 	end
+
+	assign memcpy_bus_owner = (state == EXECUTE) && (memcpy_state == MEMCPY_TRANSFER);
 endmodule
 
 module emcu_cpu(
@@ -1129,14 +1314,30 @@ module emcu_cpu(
 	logic mem_internal_error;
 	logic mem_read_or_write;
 	logic mem_operation_about_data_or_instruction;
+	logic extmem_req_mem;
+	logic extmem_write_mem;
+	logic [31:0] extmem_addr_mem;
+	logic [7:0]  extmem_wdata_mem;
+/** CPU Wires to memcpy unit **/
+	logic memcpy_en;
+	logic memcpy_done;
+	logic memcpy_err;
+	logic [31:0] memcpy_src;
+	logic [31:0] memcpy_dst;
+	logic [31:0] memcpy_size;
+	logic extmem_req_memcpy;
+	logic extmem_write_memcpy;
+	logic [31:0] extmem_addr_memcpy;
+	logic [7:0]  extmem_wdata_memcpy;
 /** CPU Wires to control **/
 	logic load_instruction_commanded_by_control;
 	logic ctrl_load_address_immediate;
-	logic[31:0] ctrl_load_address_immediate_value;
+	logic [31:0] ctrl_load_address_immediate_value;
 	logic ctrl_load_address_from_rf;
 	logic cpu_fault;
 	logic store_rf_source;
 	logic load_address_from_ivt;
+	logic memcpy_bus_owner;
 /** CPU Wires to debugger **/
 	logic dbg_halt_request;
 	logic dbg_step_request;
@@ -1163,13 +1364,21 @@ module emcu_cpu(
 				  .busy(alu_busy), .done(alu_done),
 				  .err_zero_div(alu_zero_div), .err_overflow(alu_overflow), .err_underflow(alu_underflow));
 
-
+	 
+	
 	emcu_memory mem_interface(.clk(clk), .rst(rst), .en(mem_enable), .d_or_i(mem_operation_about_data_or_instruction), .read_or_write(mem_read_or_write),
 							   .transfer_width(mem_transfer_width), .program_counter(program_counter), .data_address(mem_address_to_access),
 								.data_to_mem(mem_data_to_write), .data_from_mem(mem_data_read), .busy(mem_busy), .done(mem_done), .err(mem_internal_error),
 							   /** Connecting mem_interface to external provider **/
 							   .mem_rdata(mem_rdata), .mem_ready(mem_ready), .mem_error(mem_error),
-							   .mem_req(mem_req), .mem_write(mem_write), .mem_addr(mem_addr), .mem_wdata(mem_wdata));
+							   .mem_req(extmem_req_mem), .mem_write(extmem_write_mem), .mem_addr(extmem_addr_mem), .mem_wdata(extmem_wdata_mem));
+
+	
+	emcu_memcpy_unit memcpy_unit(.clk(clk), .rst(rst), .en(memcpy_en),
+								 .extmem_ready(mem_ready), .extmem_err(mem_error), .extmem_rdata(mem_rdata), .extmem_req(extmem_req_memcpy),
+								 .extmem_write(extmem_write_memcpy), .extmem_addr(extmem_addr_memcpy), .extmem_wdata(extmem_wdata_memcpy),
+								 .memcpy_size(memcpy_size), .memcpy_src(memcpy_src), .memcpy_dst(memcpy_dst),
+								 .done(memcpy_done), .err(memcpy_err));
 
 	emcu_cpu_control cpu_controller(.clk(clk), .rst(rst),
 									/** Memory signals **/
@@ -1189,6 +1398,11 @@ module emcu_cpu(
 									.rf_source_1_sel(rf_source_1_sel), .rf_source_2_sel(rf_source_2_sel),
 									.store_rf(rf_write_enable), .store_rf_register(rf_write_addr), .store_rf_value(rf_write_data_ctrl), .store_rf_source(store_rf_source),
 									.rf_increment_sp(rf_increment_sp), .rf_decrement_sp(rf_decrement_sp),
+									.rf_read_data_1(rf_read_data_1), .rf_read_data_2(rf_read_data_2),
+									/** Memcpy signals **/
+									.memcpy_done(memcpy_done), .memcpy_fault(memcpy_err), .memcpy_enable(memcpy_en),
+									.memcpy_size(memcpy_size), .memcpy_dst(memcpy_dst), .memcpy_src(memcpy_src),
+									.memcpy_bus_owner(memcpy_bus_owner),
 									/** Fault signals **/
 									.fault(cpu_fault), .err_reg(err_reg),
 									/** Debugger signals **/
@@ -1272,5 +1486,10 @@ module emcu_cpu(
 
 	assign rf_write_data = store_rf_source ? rf_read_data_1 : rf_write_data_ctrl;
 	assign jump_destination = ctrl_load_address_from_rf ? rf_read_data_1 : ctrl_load_address_immediate_value;
-	assign load_address_pc = ctrl_load_address_immediate | ctrl_load_address_from_rf;	
+	assign load_address_pc = ctrl_load_address_immediate | ctrl_load_address_from_rf;
+
+	assign mem_req   = memcpy_bus_owner ? extmem_req_memcpy   : extmem_req_mem;
+	assign mem_write = memcpy_bus_owner ? extmem_write_memcpy : extmem_write_mem;
+	assign mem_addr  = memcpy_bus_owner ? extmem_addr_memcpy  : extmem_addr_mem;
+	assign mem_wdata = memcpy_bus_owner ? extmem_wdata_memcpy : extmem_wdata_mem;
 endmodule
