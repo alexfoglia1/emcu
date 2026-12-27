@@ -12,7 +12,7 @@
 .ecdata544 byte [153,9,153,9,153,9,153,9,153,9,153,9,153,9,153,9,153,9,153,9,153,9,153,9,153,9,153,9,153,9,153,9,170,10,170,10,170,10,170,10,170,10,170,10,170,10,170,10,170,10,170,10,170,10,170,10,170,10,170,10,170,10,170,10]
 .ecdata608 byte [187,11,187,11,187,11,187,11,187,11,187,11,187,11,187,11,187,11,187,11,187,11,187,11,187,11,187,11,187,11,187,11,204,12,204,12,204,12,204,12,204,12,204,12,204,12,204,12,204,12,204,12,204,12,204,12,204,12,204,12,204,12,204,12]
 .ecdata672 byte [221,13,221,13,221,13,221,13,221,13,221,13,221,13,221,13,221,13,221,13,221,13,221,13,221,13,221,13,221,13,221,13,238,14,238,14,238,14,238,14,238,14,238,14,238,14,238,14,238,14,238,14,238,14,238,14,238,14,238,14,238,14,238,14]
-.ecdata736 byte [255,15,255,15,255,15,255,15,255,15,255,15,255,15,255,15,255,15,255,15,255,15,255,15,255,15,255,15,255,15,0,0]
+.ecdata736 byte [255,15,255,15,255,15,255,15,255,15,255,15,255,15,255,15,255,15,255,15,255,15,255,15,255,15,255,15,255,15,0,0,89,48,58,32,0,0,0,0]
 .text: base 65536
 lim fp 262144
 lim g30 262144
@@ -20,12 +20,330 @@ lim g29 16728064
 lim g28 1
 lim g27 0
 lim g26 2147483648
-lim g25 197376
-jal ecFn0
+lim g25 197384
+jal ecFn2
 ecDone:
 jmp 0
 ecFn0:
-lim l4 188
+lim l4 16
+jlt ecStackFault g30 l4
+sub g30 g30 l4
+jlt ecStackFault g30 g25
+pop l0
+sum g29 g29 g28
+lim l2 4
+sum l2 g30 l2
+sln l2 l0
+pop l0
+sum g29 g29 g28
+mov l2 g30
+sln l2 l0
+jeq ecStackFault g29 g27
+sub g29 g29 g28
+psh ra
+mov l2 g30
+lln l0 l2
+jeq ecStackFault g29 g27
+sub g29 g29 g28
+psh l0
+lim l0 0
+pop l1
+sum g29 g29 g28
+jal ecUAdd
+mov l2 l0
+jeq ecStackFault g29 g27
+sub g29 g29 g28
+psh l2
+lim l0 48
+lim l4 255
+and l0 l0 l4
+pop l2
+sum g29 g29 g28
+sby l2 l0
+mov l2 g30
+lln l0 l2
+jeq ecStackFault g29 g27
+sub g29 g29 g28
+psh l0
+lim l0 1
+pop l1
+sum g29 g29 g28
+jal ecUAdd
+mov l2 l0
+jeq ecStackFault g29 g27
+sub g29 g29 g28
+psh l2
+lim l0 120
+lim l4 255
+and l0 l0 l4
+pop l2
+sum g29 g29 g28
+sby l2 l0
+lim l0 0
+lim l2 12
+sum l2 g30 l2
+sln l2 l0
+ecL1:
+lim l2 12
+sum l2 g30 l2
+lln l0 l2
+jeq ecStackFault g29 g27
+sub g29 g29 g28
+psh l0
+lim l0 8
+pop l1
+sum g29 g29 g28
+xor l4 l1 l0
+and l4 l4 g26
+jeq ecL6 l4 g27
+and l4 l1 g26
+jne ecL3 l4 g27
+jmp ecL4
+ecL6:
+jlt ecL3 l1 l0
+ecL4:
+mov l0 g27
+jmp ecL5
+ecL3:
+mov l0 g28
+ecL5:
+jeq ecL2 l0 g27
+lim l2 4
+sum l2 g30 l2
+lln l0 l2
+jeq ecStackFault g29 g27
+sub g29 g29 g28
+psh l0
+lim l0 7
+jeq ecStackFault g29 g27
+sub g29 g29 g28
+psh l0
+lim l2 12
+sum l2 g30 l2
+lln l0 l2
+pop l1
+sum g29 g29 g28
+sub l0 l1 l0
+jeq ecStackFault g29 g27
+sub g29 g29 g28
+psh l0
+lim l0 4
+pop l1
+sum g29 g29 g28
+mul l0 l1 l0
+pop l1
+sum g29 g29 g28
+lim l4 31
+and l5 l0 l4
+jne ecMathFault l5 l0
+shr l0 l1 l0
+jeq ecStackFault g29 g27
+sub g29 g29 g28
+psh l0
+lim l0 15
+pop l1
+sum g29 g29 g28
+and l0 l1 l0
+lim l4 255
+and l0 l0 l4
+lim l2 8
+sum l2 g30 l2
+sby l2 l0
+lim l2 8
+sum l2 g30 l2
+lby l0 l2
+jeq ecStackFault g29 g27
+sub g29 g29 g28
+psh l0
+lim l0 10
+pop l1
+sum g29 g29 g28
+xor l4 l1 l0
+and l4 l4 g26
+jeq ecL12 l4 g27
+and l4 l1 g26
+jne ecL9 l4 g27
+jmp ecL10
+ecL12:
+jlt ecL9 l1 l0
+ecL10:
+mov l0 g27
+jmp ecL11
+ecL9:
+mov l0 g28
+ecL11:
+jeq ecL7 l0 g27
+mov l2 g30
+lln l0 l2
+jeq ecStackFault g29 g27
+sub g29 g29 g28
+psh l0
+lim l2 12
+sum l2 g30 l2
+lln l0 l2
+jeq ecStackFault g29 g27
+sub g29 g29 g28
+psh l0
+lim l0 2
+pop l1
+sum g29 g29 g28
+sum l0 l1 l0
+pop l1
+sum g29 g29 g28
+jal ecUAdd
+mov l2 l0
+jeq ecStackFault g29 g27
+sub g29 g29 g28
+psh l2
+lim l0 48
+jeq ecStackFault g29 g27
+sub g29 g29 g28
+psh l0
+lim l2 8
+sum l2 g30 l2
+lby l0 l2
+pop l1
+sum g29 g29 g28
+sum l0 l1 l0
+lim l4 255
+and l0 l0 l4
+pop l2
+sum g29 g29 g28
+sby l2 l0
+jmp ecL8
+ecL7:
+mov l2 g30
+lln l0 l2
+jeq ecStackFault g29 g27
+sub g29 g29 g28
+psh l0
+lim l2 12
+sum l2 g30 l2
+lln l0 l2
+jeq ecStackFault g29 g27
+sub g29 g29 g28
+psh l0
+lim l0 2
+pop l1
+sum g29 g29 g28
+sum l0 l1 l0
+pop l1
+sum g29 g29 g28
+jal ecUAdd
+mov l2 l0
+jeq ecStackFault g29 g27
+sub g29 g29 g28
+psh l2
+lim l0 65
+jeq ecStackFault g29 g27
+sub g29 g29 g28
+psh l0
+lim l2 8
+sum l2 g30 l2
+lby l0 l2
+pop l1
+sum g29 g29 g28
+sum l0 l1 l0
+jeq ecStackFault g29 g27
+sub g29 g29 g28
+psh l0
+lim l0 10
+pop l1
+sum g29 g29 g28
+sub l0 l1 l0
+lim l4 255
+and l0 l0 l4
+pop l2
+sum g29 g29 g28
+sby l2 l0
+ecL8:
+lim l2 12
+sum l2 g30 l2
+lln l0 l2
+mov l3 l0
+sum l0 l0 g28
+sln l2 l0
+mov l0 l3
+jmp ecL1
+ecL2:
+mov l2 g30
+lln l0 l2
+jeq ecStackFault g29 g27
+sub g29 g29 g28
+psh l0
+lim l0 10
+pop l1
+sum g29 g29 g28
+jal ecUAdd
+mov l2 l0
+jeq ecStackFault g29 g27
+sub g29 g29 g28
+psh l2
+lim l0 0
+lim l4 255
+and l0 l0 l4
+pop l2
+sum g29 g29 g28
+sby l2 l0
+ecL0:
+pop ra
+sum g29 g29 g28
+lim l4 16
+sum g30 g30 l4
+ret
+ecFn1:
+lim l4 12
+jlt ecStackFault g30 l4
+sub g30 g30 l4
+jlt ecStackFault g30 g25
+pop l0
+sum g29 g29 g28
+lim l2 8
+sum l2 g30 l2
+sln l2 l0
+pop l0
+sum g29 g29 g28
+lim l2 4
+sum l2 g30 l2
+sln l2 l0
+pop l0
+sum g29 g29 g28
+mov l2 g30
+sln l2 l0
+jeq ecStackFault g29 g27
+sub g29 g29 g28
+psh ra
+mov l2 g30
+lln l0 l2
+jeq ecStackFault g29 g27
+sub g29 g29 g28
+psh l0
+lim l0 12390
+jeq ecStackFault g29 g27
+sub g29 g29 g28
+psh l0
+lim l2 4
+sum l2 g30 l2
+lwd l0 l2
+jeq ecStackFault g29 g27
+sub g29 g29 g28
+psh l0
+lim l2 8
+sum l2 g30 l2
+lwd l0 l2
+jeq ecStackFault g29 g27
+sub g29 g29 g28
+psh l0
+int 9
+mov l0 g31
+ecL13:
+pop ra
+sum g29 g29 g28
+lim l4 12
+sum g30 g30 l4
+ret
+ecFn2:
+lim l4 116
 jlt ecStackFault g30 l4
 sub g30 g30 l4
 jlt ecStackFault g30 g25
@@ -43,7 +361,11 @@ and l0 l0 l4
 pop l2
 sum g29 g29 g28
 swd l2 l0
-lim l0 0
+lim l0 76800
+jeq ecStackFault g29 g27
+sub g29 g29 g28
+psh l0
+lim l0 4026793984
 jeq ecStackFault g29 g27
 sub g29 g29 g28
 psh l0
@@ -51,19 +373,7 @@ lim l0 0
 jeq ecStackFault g29 g27
 sub g29 g29 g28
 psh l0
-lim l0 0
-jeq ecStackFault g29 g27
-sub g29 g29 g28
-psh l0
-lim l0 200
-jeq ecStackFault g29 g27
-sub g29 g29 g28
-psh l0
-lim l0 200
-jeq ecStackFault g29 g27
-sub g29 g29 g28
-psh l0
-int 6
+int 11
 mov l0 g31
 lim l2 196864
 mov l0 l2
@@ -76,7 +386,7 @@ sub g29 g29 g28
 psh l0
 int 4
 mov l0 g31
-lim l0 17
+lim l0 10
 sub l0 g27 l0
 mov l2 g30
 sln l2 l0
@@ -117,10 +427,10 @@ lim l0 2
 pop l1
 sum g29 g29 g28
 jeq ecMathFault l0 g27
-jne ecL1 l1 g26
+jne ecL15 l1 g26
 lim l4 4294967295
 jeq ecMathFault l0 l4
-ecL1:
+ecL15:
 div l0 l1 l0
 jeq ecStackFault g29 g27
 sub g29 g29 g28
@@ -133,10 +443,10 @@ lim l0 2
 pop l1
 sum g29 g29 g28
 jeq ecMathFault l0 g27
-jne ecL2 l1 g26
+jne ecL16 l1 g26
 lim l4 4294967295
 jeq ecMathFault l0 l4
-ecL2:
+ecL16:
 div l0 l1 l0
 pop l1
 sum g29 g29 g28
@@ -153,48 +463,63 @@ sln l2 l0
 lim l0 0
 lim l2 32
 sum l2 g30 l2
-sln l2 l0
+sby l2 l0
 lim l0 0
-lim l2 164
+lim l2 36
 sum l2 g30 l2
 sln l2 l0
-ecL3:
-lim l2 164
+lim l2 85
+sum l2 g30 l2
+lim l1 197376
+lim l3 5
+ecL17:
+lby l0 l1
+sby l2 l0
+sum l1 l1 g28
+sum l2 l2 g28
+sub l3 l3 g28
+jne ecL17 l3 g27
+lim l0 0
+lim l2 92
+sum l2 g30 l2
+sln l2 l0
+ecL18:
+lim l2 92
 sum l2 g30 l2
 lln l0 l2
 jeq ecStackFault g29 g27
 sub g29 g29 g28
 psh l0
-lim l0 16
+lim l0 4
 pop l1
 sum g29 g29 g28
 xor l4 l1 l0
 and l4 l4 g26
-jeq ecL8 l4 g27
+jeq ecL23 l4 g27
 and l4 l1 g26
-jne ecL5 l4 g27
-jmp ecL6
-ecL8:
-jlt ecL5 l1 l0
-ecL6:
+jne ecL20 l4 g27
+jmp ecL21
+ecL23:
+jlt ecL20 l1 l0
+ecL21:
 mov l0 g27
-jmp ecL7
-ecL5:
+jmp ecL22
+ecL20:
 mov l0 g28
-ecL7:
-jeq ecL4 l0 g27
-lim l2 164
+ecL22:
+jeq ecL19 l0 g27
+lim l2 92
 sum l2 g30 l2
 lln l0 l2
-lim l4 16
+lim l4 4
 and l5 l0 g26
 jne ecIndexFault l5 g27
-jlt ecL9 l0 l4
+jlt ecL24 l0 l4
 jmp ecIndexFault
-ecL9:
+ecL24:
 lim l4 4
 mul l0 l0 l4
-lim l2 36
+lim l2 40
 sum l2 g30 l2
 sum l2 l2 l0
 jeq ecStackFault g29 g27
@@ -204,18 +529,18 @@ lim l0 0
 pop l2
 sum g29 g29 g28
 sln l2 l0
-lim l2 164
+lim l2 92
 sum l2 g30 l2
 lln l0 l2
-lim l4 16
+lim l4 4
 and l5 l0 g26
 jne ecIndexFault l5 g27
-jlt ecL10 l0 l4
+jlt ecL25 l0 l4
 jmp ecIndexFault
-ecL10:
+ecL25:
 lim l4 4
 mul l0 l0 l4
-lim l2 100
+lim l2 56
 sum l2 g30 l2
 sum l2 l2 l0
 jeq ecStackFault g29 g27
@@ -225,35 +550,35 @@ lim l0 0
 pop l2
 sum g29 g29 g28
 sln l2 l0
-lim l2 164
+lim l2 92
 sum l2 g30 l2
 lln l0 l2
 mov l3 l0
 sum l0 l0 g28
 sln l2 l0
 mov l0 l3
-jmp ecL3
-ecL4:
+jmp ecL18
+ecL19:
 int 3
 mov l0 g31
-lim l2 168
+lim l2 96
 sum l2 g30 l2
 sln l2 l0
-ecL11:
+ecL26:
 lim l0 1
-jeq ecL12 l0 g27
+jeq ecL27 l0 g27
 int 3
 mov l0 g31
-lim l2 172
+lim l2 100
 sum l2 g30 l2
 sln l2 l0
-lim l2 172
+lim l2 100
 sum l2 g30 l2
 lln l0 l2
 jeq ecStackFault g29 g27
 sub g29 g29 g28
 psh l0
-lim l2 168
+lim l2 96
 sum l2 g30 l2
 lln l0 l2
 pop l1
@@ -267,33 +592,33 @@ pop l1
 sum g29 g29 g28
 xor l4 l1 l0
 and l4 l4 g26
-jeq ecL18 l4 g27
+jeq ecL33 l4 g27
 and l4 l1 g26
-jne ecL15 l4 g27
-jmp ecL16
-ecL18:
-jeq ecL15 l1 l0
-jgt ecL15 l1 l0
-ecL16:
+jne ecL30 l4 g27
+jmp ecL31
+ecL33:
+jeq ecL30 l1 l0
+jgt ecL30 l1 l0
+ecL31:
 mov l0 g27
-jmp ecL17
-ecL15:
+jmp ecL32
+ecL30:
 mov l0 g28
-ecL17:
-jeq ecL13 l0 g27
-lim l2 172
+ecL32:
+jeq ecL28 l0 g27
+lim l2 100
 sum l2 g30 l2
 lln l0 l2
-lim l2 168
+lim l2 96
 sum l2 g30 l2
 sln l2 l0
 lim l0 4160749568
 mov l2 l0
 lwd l0 l2
-lim l2 176
+lim l2 104
 sum l2 g30 l2
 swd l2 l0
-lim l2 176
+lim l2 104
 sum l2 g30 l2
 lwd l0 l2
 jeq ecStackFault g29 g27
@@ -302,14 +627,14 @@ psh l0
 lim l0 0
 pop l1
 sum g29 g29 g28
-jeq ecL21 l1 l0
-ecL22:
+jeq ecL36 l1 l0
+ecL37:
 mov l0 g27
-jmp ecL23
-ecL21:
+jmp ecL38
+ecL36:
 mov l0 g28
-ecL23:
-jeq ecL19 l0 g27
+ecL38:
+jeq ecL34 l0 g27
 lim l0 4194304000
 mov l2 l0
 jeq ecStackFault g29 g27
@@ -321,9 +646,8 @@ and l0 l0 l4
 pop l2
 sum g29 g29 g28
 swd l2 l0
-jmp ecL20
-ecL19:
-lim l2 176
+ecL34:
+lim l2 104
 sum l2 g30 l2
 lwd l0 l2
 jeq ecStackFault g29 g27
@@ -333,7 +657,7 @@ lim l0 8192
 pop l1
 sum g29 g29 g28
 and l0 l1 l0
-jeq ecL24 l0 g27
+jeq ecL39 l0 g27
 lim l0 4194304000
 mov l2 l0
 jeq ecStackFault g29 g27
@@ -345,10 +669,9 @@ and l0 l0 l4
 pop l2
 sum g29 g29 g28
 swd l2 l0
-jmp ecL0
-jmp ecL25
-ecL24:
-lim l2 176
+jmp ecL14
+ecL39:
+lim l2 104
 sum l2 g30 l2
 lwd l0 l2
 jeq ecStackFault g29 g27
@@ -358,7 +681,7 @@ lim l0 16
 pop l1
 sum g29 g29 g28
 and l0 l1 l0
-jeq ecL26 l0 g27
+jeq ecL41 l0 g27
 lim l2 20
 sum l2 g30 l2
 lln l0 l2
@@ -370,14 +693,24 @@ sum l2 g30 l2
 lln l0 l2
 pop l1
 sum g29 g29 g28
-jeq ecL30 l1 l0
-ecL31:
+jeq ecL45 l1 l0
+ecL46:
 mov l0 g27
-jmp ecL32
-ecL30:
+jmp ecL47
+ecL45:
 mov l0 g28
-ecL32:
-jeq ecL28 l0 g27
+ecL47:
+jne ecL48 l0 g27
+lim l2 32
+sum l2 g30 l2
+lby l0 l2
+jne ecL48 l0 g27
+mov l0 g27
+jmp ecL49
+ecL48:
+mov l0 g28
+ecL49:
+jeq ecL43 l0 g27
 mov l2 g30
 lln l0 l2
 lim l2 8
@@ -400,10 +733,41 @@ and l0 l0 l4
 pop l2
 sum g29 g29 g28
 swd l2 l0
-ecL28:
-jmp ecL27
-ecL26:
-lim l2 176
+ecL43:
+jmp ecL42
+ecL41:
+lim l2 20
+sum l2 g30 l2
+lln l0 l2
+jeq ecStackFault g29 g27
+sub g29 g29 g28
+psh l0
+lim l2 16
+sum l2 g30 l2
+lln l0 l2
+pop l1
+sum g29 g29 g28
+xor l4 l1 l0
+and l4 l4 g26
+jeq ecL53 l4 g27
+and l4 l1 g26
+jne ecL50 l4 g27
+jmp ecL51
+ecL53:
+jlt ecL50 l1 l0
+ecL51:
+mov l0 g27
+jmp ecL52
+ecL50:
+mov l0 g28
+ecL52:
+lim l4 255
+and l0 l0 l4
+lim l2 32
+sum l2 g30 l2
+sby l2 l0
+ecL42:
+lim l2 104
 sum l2 g30 l2
 lwd l0 l2
 jeq ecStackFault g29 g27
@@ -413,7 +777,7 @@ lim l0 32
 pop l1
 sum g29 g29 g28
 and l0 l1 l0
-jeq ecL33 l0 g27
+jeq ecL54 l0 g27
 lim l2 24
 sum l2 g30 l2
 lln l0 l2
@@ -432,19 +796,19 @@ pop l1
 sum g29 g29 g28
 xor l4 l1 l0
 and l4 l4 g26
-jeq ecL40 l4 g27
+jeq ecL61 l4 g27
 and l4 l1 g26
-jne ecL37 l4 g27
-jmp ecL38
-ecL40:
-jlt ecL37 l1 l0
-ecL38:
+jne ecL58 l4 g27
+jmp ecL59
+ecL61:
+jlt ecL58 l1 l0
+ecL59:
 mov l0 g27
-jmp ecL39
-ecL37:
+jmp ecL60
+ecL58:
 mov l0 g28
-ecL39:
-jeq ecL35 l0 g27
+ecL60:
+jeq ecL56 l0 g27
 lim l2 24
 sum l2 g30 l2
 lln l0 l2
@@ -484,10 +848,9 @@ and l0 l0 l4
 pop l2
 sum g29 g29 g28
 swd l2 l0
-ecL35:
-jmp ecL34
-ecL33:
-lim l2 176
+ecL56:
+ecL54:
+lim l2 104
 sum l2 g30 l2
 lwd l0 l2
 jeq ecStackFault g29 g27
@@ -497,7 +860,7 @@ lim l0 128
 pop l1
 sum g29 g29 g28
 and l0 l1 l0
-jeq ecL41 l0 g27
+jeq ecL62 l0 g27
 lim l2 24
 sum l2 g30 l2
 lln l0 l2
@@ -509,19 +872,19 @@ pop l1
 sum g29 g29 g28
 xor l4 l1 l0
 and l4 l4 g26
-jeq ecL48 l4 g27
+jeq ecL69 l4 g27
 and l4 l1 g26
-jeq ecL45 l4 g27
-jmp ecL46
-ecL48:
-jgt ecL45 l1 l0
-ecL46:
+jeq ecL66 l4 g27
+jmp ecL67
+ecL69:
+jgt ecL66 l1 l0
+ecL67:
 mov l0 g27
-jmp ecL47
-ecL45:
+jmp ecL68
+ecL66:
 mov l0 g28
-ecL47:
-jeq ecL43 l0 g27
+ecL68:
+jeq ecL64 l0 g27
 lim l2 24
 sum l2 g30 l2
 lln l0 l2
@@ -561,10 +924,9 @@ and l0 l0 l4
 pop l2
 sum g29 g29 g28
 swd l2 l0
-ecL43:
-jmp ecL42
-ecL41:
-lim l2 176
+ecL64:
+ecL62:
+lim l2 104
 sum l2 g30 l2
 lwd l0 l2
 jeq ecStackFault g29 g27
@@ -574,43 +936,43 @@ lim l0 16384
 pop l1
 sum g29 g29 g28
 and l0 l1 l0
-jeq ecL49 l0 g27
-lim l2 32
+jeq ecL70 l0 g27
+lim l2 36
 sum l2 g30 l2
 lln l0 l2
 jeq ecStackFault g29 g27
 sub g29 g29 g28
 psh l0
-lim l0 16
+lim l0 4
 pop l1
 sum g29 g29 g28
 xor l4 l1 l0
 and l4 l4 g26
-jeq ecL56 l4 g27
+jeq ecL77 l4 g27
 and l4 l1 g26
-jeq ecL53 l4 g27
-jmp ecL54
-ecL56:
-jlt ecL53 l1 l0
-ecL54:
+jeq ecL74 l4 g27
+jmp ecL75
+ecL77:
+jlt ecL74 l1 l0
+ecL75:
 mov l0 g27
-jmp ecL55
-ecL53:
+jmp ecL76
+ecL74:
 mov l0 g28
-ecL55:
-jeq ecL51 l0 g27
-lim l2 32
+ecL76:
+jeq ecL72 l0 g27
+lim l2 36
 sum l2 g30 l2
 lln l0 l2
-lim l4 16
+lim l4 4
 and l5 l0 g26
 jne ecIndexFault l5 g27
-jlt ecL57 l0 l4
+jlt ecL78 l0 l4
 jmp ecIndexFault
-ecL57:
+ecL78:
 lim l4 4
 mul l0 l0 l4
-lim l2 36
+lim l2 40
 sum l2 g30 l2
 sum l2 l2 l0
 jeq ecStackFault g29 g27
@@ -629,18 +991,18 @@ sum l0 l1 l0
 pop l2
 sum g29 g29 g28
 sln l2 l0
-lim l2 32
+lim l2 36
 sum l2 g30 l2
 lln l0 l2
-lim l4 16
+lim l4 4
 and l5 l0 g26
 jne ecIndexFault l5 g27
-jlt ecL58 l0 l4
+jlt ecL79 l0 l4
 jmp ecIndexFault
-ecL58:
+ecL79:
 lim l4 4
 mul l0 l0 l4
-lim l2 100
+lim l2 56
 sum l2 g30 l2
 sum l2 l2 l0
 jeq ecStackFault g29 g27
@@ -659,7 +1021,7 @@ sum l0 l1 l0
 pop l2
 sum g29 g29 g28
 sln l2 l0
-lim l2 32
+lim l2 36
 sum l2 g30 l2
 lln l0 l2
 jeq ecStackFault g29 g27
@@ -669,7 +1031,7 @@ lim l0 1
 pop l1
 sum g29 g29 g28
 jal ecUAdd
-lim l2 32
+lim l2 36
 sum l2 g30 l2
 sln l2 l0
 lim l0 4194304000
@@ -683,16 +1045,62 @@ and l0 l0 l4
 pop l2
 sum g29 g29 g28
 swd l2 l0
-ecL51:
-ecL49:
-ecL42:
-ecL34:
-ecL27:
-ecL25:
-ecL20:
-ecL13:
+ecL72:
+ecL70:
+ecL28:
+lim l2 72
+sum l2 g30 l2
+mov l0 l2
+jeq ecStackFault g29 g27
+sub g29 g29 g28
+psh l0
+lim l2 20
+sum l2 g30 l2
+lln l0 l2
+jeq ecStackFault g29 g27
+sub g29 g29 g28
+psh l0
+jal ecFn0
 int 7
 mov l0 g31
+lim l2 85
+sum l2 g30 l2
+mov l0 l2
+jeq ecStackFault g29 g27
+sub g29 g29 g28
+psh l0
+lim l0 20
+lim l4 65535
+and l0 l0 l4
+jeq ecStackFault g29 g27
+sub g29 g29 g28
+psh l0
+lim l0 60
+lim l4 65535
+and l0 l0 l4
+jeq ecStackFault g29 g27
+sub g29 g29 g28
+psh l0
+jal ecFn1
+lim l2 72
+sum l2 g30 l2
+mov l0 l2
+jeq ecStackFault g29 g27
+sub g29 g29 g28
+psh l0
+lim l0 52
+lim l4 65535
+and l0 l0 l4
+jeq ecStackFault g29 g27
+sub g29 g29 g28
+psh l0
+lim l0 60
+lim l4 65535
+and l0 l0 l4
+jeq ecStackFault g29 g27
+sub g29 g29 g28
+psh l0
+jal ecFn1
 lim l0 0
 jeq ecStackFault g29 g27
 sub g29 g29 g28
@@ -768,20 +1176,20 @@ pop l1
 sum g29 g29 g28
 xor l4 l1 l0
 and l4 l4 g26
-jeq ecL64 l4 g27
+jeq ecL85 l4 g27
 and l4 l1 g26
-jeq ecL61 l4 g27
-jmp ecL62
-ecL64:
-jeq ecL61 l1 l0
-jgt ecL61 l1 l0
-ecL62:
+jeq ecL82 l4 g27
+jmp ecL83
+ecL85:
+jeq ecL82 l1 l0
+jgt ecL82 l1 l0
+ecL83:
 mov l0 g27
-jmp ecL63
-ecL61:
+jmp ecL84
+ecL82:
 mov l0 g28
-ecL63:
-jeq ecL59 l0 g27
+ecL84:
+jeq ecL80 l0 g27
 lim l2 16
 sum l2 g30 l2
 lln l0 l2
@@ -796,7 +1204,7 @@ lim l0 0
 lim l2 12
 sum l2 g30 l2
 sln l2 l0
-ecL59:
+ecL80:
 lim l2 20
 sum l2 g30 l2
 lln l0 l2
@@ -808,19 +1216,19 @@ pop l1
 sum g29 g29 g28
 xor l4 l1 l0
 and l4 l4 g26
-jeq ecL70 l4 g27
+jeq ecL91 l4 g27
 and l4 l1 g26
-jne ecL67 l4 g27
-jmp ecL68
-ecL70:
-jlt ecL67 l1 l0
-ecL68:
+jne ecL88 l4 g27
+jmp ecL89
+ecL91:
+jlt ecL88 l1 l0
+ecL89:
 mov l0 g27
-jmp ecL69
-ecL67:
+jmp ecL90
+ecL88:
 mov l0 g28
-ecL69:
-jeq ecL65 l0 g27
+ecL90:
+jeq ecL86 l0 g27
 lim l0 0
 lim l2 20
 sum l2 g30 l2
@@ -833,7 +1241,7 @@ lim l0 1
 lim l2 12
 sum l2 g30 l2
 sln l2 l0
-ecL65:
+ecL86:
 lim l2 196608
 mov l0 l2
 jeq ecStackFault g29 g27
@@ -862,52 +1270,52 @@ psh l0
 int 5
 mov l0 g31
 lim l0 1
-lim l2 184
+lim l2 112
 sum l2 g30 l2
 sby l2 l0
 lim l0 0
-lim l2 180
+lim l2 108
 sum l2 g30 l2
 sln l2 l0
-ecL71:
-lim l2 180
+ecL92:
+lim l2 108
 sum l2 g30 l2
 lln l0 l2
 jeq ecStackFault g29 g27
 sub g29 g29 g28
 psh l0
-lim l2 32
+lim l2 36
 sum l2 g30 l2
 lln l0 l2
 pop l1
 sum g29 g29 g28
 xor l4 l1 l0
 and l4 l4 g26
-jeq ecL76 l4 g27
+jeq ecL97 l4 g27
 and l4 l1 g26
-jeq ecL73 l4 g27
-jmp ecL74
-ecL76:
-jlt ecL73 l1 l0
-ecL74:
+jeq ecL94 l4 g27
+jmp ecL95
+ecL97:
+jlt ecL94 l1 l0
+ecL95:
 mov l0 g27
-jmp ecL75
-ecL73:
+jmp ecL96
+ecL94:
 mov l0 g28
-ecL75:
-jeq ecL72 l0 g27
-lim l2 180
+ecL96:
+jeq ecL93 l0 g27
+lim l2 108
 sum l2 g30 l2
 lln l0 l2
-lim l4 16
+lim l4 4
 and l5 l0 g26
 jne ecIndexFault l5 g27
-jlt ecL79 l0 l4
+jlt ecL100 l0 l4
 jmp ecIndexFault
-ecL79:
+ecL100:
 lim l4 4
 mul l0 l0 l4
-lim l2 36
+lim l2 40
 sum l2 g30 l2
 sum l2 l2 l0
 lln l0 l2
@@ -919,59 +1327,59 @@ pop l1
 sum g29 g29 g28
 xor l4 l1 l0
 and l4 l4 g26
-jeq ecL83 l4 g27
+jeq ecL104 l4 g27
 and l4 l1 g26
-jne ecL80 l4 g27
-jmp ecL81
-ecL83:
-jgt ecL80 l1 l0
-ecL81:
+jne ecL101 l4 g27
+jmp ecL102
+ecL104:
+jgt ecL101 l1 l0
+ecL102:
 mov l0 g27
-jmp ecL82
-ecL80:
+jmp ecL103
+ecL101:
 mov l0 g28
-ecL82:
-jeq ecL77 l0 g27
+ecL103:
+jeq ecL98 l0 g27
 lim l0 0
 lim l4 255
 and l0 l0 l4
-lim l2 184
+lim l2 112
 sum l2 g30 l2
 sby l2 l0
 lim l0 0
 jeq ecStackFault g29 g27
 sub g29 g29 g28
 psh l0
-lim l2 180
+lim l2 108
 sum l2 g30 l2
 lln l0 l2
-lim l4 16
+lim l4 4
 and l5 l0 g26
 jne ecIndexFault l5 g27
-jlt ecL84 l0 l4
+jlt ecL105 l0 l4
 jmp ecIndexFault
-ecL84:
+ecL105:
 lim l4 4
 mul l0 l0 l4
-lim l2 36
+lim l2 40
 sum l2 g30 l2
 sum l2 l2 l0
 lln l0 l2
 jeq ecStackFault g29 g27
 sub g29 g29 g28
 psh l0
-lim l2 180
+lim l2 108
 sum l2 g30 l2
 lln l0 l2
-lim l4 16
+lim l4 4
 and l5 l0 g26
 jne ecIndexFault l5 g27
-jlt ecL85 l0 l4
+jlt ecL106 l0 l4
 jmp ecIndexFault
-ecL85:
+ecL106:
 lim l4 4
 mul l0 l0 l4
-lim l2 100
+lim l2 56
 sum l2 g30 l2
 sum l2 l2 l0
 lln l0 l2
@@ -988,35 +1396,35 @@ sub g29 g29 g28
 psh l0
 int 6
 mov l0 g31
-lim l2 180
+lim l2 108
 sum l2 g30 l2
 lln l0 l2
-lim l4 16
+lim l4 4
 and l5 l0 g26
 jne ecIndexFault l5 g27
-jlt ecL86 l0 l4
+jlt ecL107 l0 l4
 jmp ecIndexFault
-ecL86:
+ecL107:
 lim l4 4
 mul l0 l0 l4
-lim l2 36
+lim l2 40
 sum l2 g30 l2
 sum l2 l2 l0
 jeq ecStackFault g29 g27
 sub g29 g29 g28
 psh l2
-lim l2 180
+lim l2 108
 sum l2 g30 l2
 lln l0 l2
-lim l4 16
+lim l4 4
 and l5 l0 g26
 jne ecIndexFault l5 g27
-jlt ecL87 l0 l4
+jlt ecL108 l0 l4
 jmp ecIndexFault
-ecL87:
+ecL108:
 lim l4 4
 mul l0 l0 l4
-lim l2 36
+lim l2 40
 sum l2 g30 l2
 sum l2 l2 l0
 lln l0 l2
@@ -1030,18 +1438,18 @@ jal ecUAdd
 pop l2
 sum g29 g29 g28
 sln l2 l0
-lim l2 180
+lim l2 108
 sum l2 g30 l2
 lln l0 l2
-lim l4 16
+lim l4 4
 and l5 l0 g26
 jne ecIndexFault l5 g27
-jlt ecL90 l0 l4
+jlt ecL111 l0 l4
 jmp ecIndexFault
-ecL90:
+ecL111:
 lim l4 4
 mul l0 l0 l4
-lim l2 36
+lim l2 40
 sum l2 g30 l2
 sum l2 l2 l0
 lln l0 l2
@@ -1053,31 +1461,31 @@ pop l1
 sum g29 g29 g28
 xor l4 l1 l0
 and l4 l4 g26
-jeq ecL94 l4 g27
+jeq ecL115 l4 g27
 and l4 l1 g26
-jne ecL91 l4 g27
-jmp ecL92
-ecL94:
-jgt ecL91 l1 l0
-ecL92:
+jne ecL112 l4 g27
+jmp ecL113
+ecL115:
+jgt ecL112 l1 l0
+ecL113:
 mov l0 g27
-jmp ecL93
-ecL91:
+jmp ecL114
+ecL112:
 mov l0 g28
-ecL93:
-jeq ecL88 l0 g27
-lim l2 180
+ecL114:
+jeq ecL109 l0 g27
+lim l2 108
 sum l2 g30 l2
 lln l0 l2
-lim l4 16
+lim l4 4
 and l5 l0 g26
 jne ecIndexFault l5 g27
-jlt ecL95 l0 l4
+jlt ecL116 l0 l4
 jmp ecIndexFault
-ecL95:
+ecL116:
 lim l4 4
 mul l0 l0 l4
-lim l2 36
+lim l2 40
 sum l2 g30 l2
 sum l2 l2 l0
 jeq ecStackFault g29 g27
@@ -1087,42 +1495,42 @@ lim l0 0
 pop l2
 sum g29 g29 g28
 sln l2 l0
-jmp ecL89
-ecL88:
+jmp ecL110
+ecL109:
 lim l0 255
 jeq ecStackFault g29 g27
 sub g29 g29 g28
 psh l0
-lim l2 180
+lim l2 108
 sum l2 g30 l2
 lln l0 l2
-lim l4 16
+lim l4 4
 and l5 l0 g26
 jne ecIndexFault l5 g27
-jlt ecL96 l0 l4
+jlt ecL117 l0 l4
 jmp ecIndexFault
-ecL96:
+ecL117:
 lim l4 4
 mul l0 l0 l4
-lim l2 36
+lim l2 40
 sum l2 g30 l2
 sum l2 l2 l0
 lln l0 l2
 jeq ecStackFault g29 g27
 sub g29 g29 g28
 psh l0
-lim l2 180
+lim l2 108
 sum l2 g30 l2
 lln l0 l2
-lim l4 16
+lim l4 4
 and l5 l0 g26
 jne ecIndexFault l5 g27
-jlt ecL97 l0 l4
+jlt ecL118 l0 l4
 jmp ecIndexFault
-ecL97:
+ecL118:
 lim l4 4
 mul l0 l0 l4
-lim l2 100
+lim l2 56
 sum l2 g30 l2
 sum l2 l2 l0
 lln l0 l2
@@ -1139,9 +1547,9 @@ sub g29 g29 g28
 psh l0
 int 6
 mov l0 g31
-ecL89:
-ecL77:
-lim l2 180
+ecL110:
+ecL98:
+lim l2 108
 sum l2 g30 l2
 lln l0 l2
 mov l3 l0
@@ -1150,9 +1558,9 @@ mov l0 g28
 jal ecUAdd
 sln l2 l0
 mov l0 l3
-jmp ecL71
-ecL72:
-lim l2 184
+jmp ecL92
+ecL93:
+lim l2 112
 sum l2 g30 l2
 lby l0 l2
 jeq ecStackFault g29 g27
@@ -1161,25 +1569,25 @@ psh l0
 lim l0 1
 pop l1
 sum g29 g29 g28
-jeq ecL100 l1 l0
-ecL101:
+jeq ecL121 l1 l0
+ecL122:
 mov l0 g27
-jmp ecL102
-ecL100:
+jmp ecL123
+ecL121:
 mov l0 g28
-ecL102:
-jeq ecL98 l0 g27
+ecL123:
+jeq ecL119 l0 g27
 lim l0 0
-lim l2 32
+lim l2 36
 sum l2 g30 l2
 sln l2 l0
-ecL98:
-jmp ecL11
-ecL12:
-ecL0:
+ecL119:
+jmp ecL26
+ecL27:
+ecL14:
 pop ra
 sum g29 g29 g28
-lim l4 188
+lim l4 116
 sum g30 g30 l4
 ret
 ecUAdd:

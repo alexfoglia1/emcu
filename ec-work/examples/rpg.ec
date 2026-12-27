@@ -4,6 +4,7 @@
 
 #define PSPAD     0xF8000000
 #define TONE_ADDR 0xFA000000 
+#define VRAM_ADDR 0xF0040000
 
 #define DO   5618
 #define RE   6306
@@ -28,6 +29,9 @@
 #define INT_RESET_VRAM   6
 #define INT_VBLANK       7
 #define INT_SLEEP        8
+#define INT_VPRINTF      9
+#define INT_MEMCPY       10
+#define INT_MEMSET       11
 
 #define VRAM_WIDTH   320
 #define VRAM_HEIGHT  240
@@ -54,15 +58,42 @@
 #embed sprite_front     "assets/sprite_front.bin"
 #embed palette          "assets/palette_gray.bin"
 
-#define MAX_SHOTS 16
+#define MAX_SHOTS 4
+
+void u32_tohex(char* buffer, uint32_t value)
+{
+    uint8_t digit;
+    int i;
+
+    buffer[0] = '0';
+    buffer[1] = 'x';
+
+    for (i = 0; i < 8; i++)
+    {
+        digit = (value >> ((7 - i) * 4)) & 0xF;
+
+        if (digit < 10)
+            buffer[i + 2] = '0' + digit;
+        else
+            buffer[i + 2] = 'A' + digit - 10;
+    }
+    buffer[10] = 0;
+}
+
+void vprintf(char* buffer, uint16_t x, uint16_t y)
+{
+    __int(INT_VPRINTF, buffer, 0x3066, x, y);
+}
+
 
 void main()
 {
     *(volatile uint16_t*)TONE_ADDR = 0;
-    __int(INT_RESET_VRAM, 0, 0, 0, 200, 200);
+
+    __int(INT_MEMSET, 76800, VRAM_ADDR, 0);
     __int(INT_LOAD_PALETTE, palette, 256);
 
-    int32_t vy0 = -17;
+    int32_t vy0 = -10;
     int32_t a0 = 1;
 
     int32_t vy = 0;
@@ -72,10 +103,15 @@ void main()
     int32_t y0 = ground;
     int32_t x0 = VRAM_WIDTH / 2 - SPRITE_WIDTH / 2;
     int32_t new_x = x0;
+
+    uint8_t jump_again = 0;
     uint32_t shoots = 0;
 
     uint32_t shoots_positions_x[MAX_SHOTS];
     uint32_t shoots_positions_y[MAX_SHOTS];
+
+    char buffer[13];
+    char prompt[] = "Y0: ";
 
     for (int i = 0; i < MAX_SHOTS; i++)
     {
@@ -85,7 +121,6 @@ void main()
     uint32_t ticks0 = __int(INT_TICKS);
     while (1)
     {
-
         uint32_t ticks = __int(INT_TICKS);
 
         if (ticks - ticks0 >= UPDATE_BTNS_US)
@@ -98,21 +133,26 @@ void main()
             {
                 *(volatile uint16_t*)TONE_ADDR = 0;
             }
-            else if (pad & PAD_CIRCLE)
+            if (pad & PAD_CIRCLE)
             {
                 *(volatile uint16_t*)TONE_ADDR = 0;                
                 return;
             }
-            else if (pad & PAD_UP)
+            if (pad & PAD_UP)
             {
-                if (y0 == ground)
+                if (y0 == ground || jump_again)
                 {
                     vy = vy0;
                     a = a0;
                     *(volatile uint16_t*)TONE_ADDR = MI;
                 }
             }
-            else if (pad & PAD_RIGHT)
+            else
+            {
+                jump_again = (y0 < ground);
+            }
+
+            if (pad & PAD_RIGHT)
             {
                 if (x0 < VRAM_WIDTH - SPRITE_WIDTH)
                 {
@@ -120,7 +160,7 @@ void main()
                     *(volatile uint16_t*)TONE_ADDR = RE;
                 }
             }
-            else if (pad & PAD_LEFT)
+            if (pad & PAD_LEFT)
             {
                 if (x0 > 0)
                 {
@@ -128,7 +168,7 @@ void main()
                     *(volatile uint16_t*)TONE_ADDR = SOL;
                 }
             }
-            else if (pad & PAD_CROSS)
+            if (pad & PAD_CROSS)
             {
                 if (shoots < MAX_SHOTS)
                 {   
@@ -140,7 +180,11 @@ void main()
             }
         }
         
+        u32_tohex(buffer, y0);
         __int(INT_VBLANK);
+        
+        vprintf(prompt, 20, 60);
+        vprintf(buffer, 52, 60);
         __int(INT_RESET_VRAM, 0, x0, y0, 16, 16);
 
         vy = vy + a;

@@ -46,7 +46,7 @@ def build(path, compiler_args):
         total, data, _, _ = struct.unpack_from("<IIII", raw)
         if total + 16 != len(raw) or total <= data or (total - data) % 13:
             raise ValueError("Invalid EELF size")
-        for file, suffix in ((s, ".S"), (image, ".eelf")):
+        for file, suffix in ((s, ".S"), (image, ".eelf"), (image.with_suffix(".map"), ".map")):
             dest = out / (path.stem + suffix)
             file.replace(dest)
             print(dest)
