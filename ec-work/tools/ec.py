@@ -51,6 +51,38 @@ def build(path, compiler_args):
             file.replace(dest)
             print(dest)
 
+def run_eelf(program, firmware):
+    import subprocess
+    from pathlib import Path
+
+    def image_path(value):
+        path = Path(value).expanduser()
+        if path.suffix.lower() != ".eelf":
+            raise ValueError(f"Expected an .eelf file: {path}")
+        if not path.is_file():
+            raise FileNotFoundError(f"EELF not found: {path}")
+        return path.resolve()
+
+    program = Path(program)
+    if program.suffix.lower() == ".ec":
+        program = ROOT / "out" / (program.stem + ".eelf")
+    image = image_path(program)
+    fw = image_path(firmware)
+    runtime = tool("emcu-run", "EMCU_RUNTIME", "runtime")
+    return subprocess.run([runtime, image.name, "-f", str(fw)], cwd=image.parent).returncode
+
+
+if __name__ == "__main__":
+    import sys
+    if sys.argv[-1:] == ["--run"]:
+        if len(sys.argv) != 4:
+            sys.exit("Usage: py -3 tools/ec.py program.eelf firmware.eelf --run")
+        try:
+            sys.exit(run_eelf(sys.argv[1], sys.argv[2]))
+        except (OSError, RuntimeError, ValueError) as exc:
+            sys.exit(f"eC: {exc}")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(allow_abbrev=False)
     parser.add_argument("source", type=Path)

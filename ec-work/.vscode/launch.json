@@ -1,0 +1,20 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "eC - Run",
+            "type": "node-terminal",
+            "request": "launch",
+            "cwd": "${workspaceFolder}",
+            "command": "py -3 tools/ec.py \"${file}\" \"${input:firmware}\" --run"
+        }
+    ],
+    "inputs": [
+        {
+            "id": "firmware",
+            "type": "promptString",
+            "description": "Firmware EELF (percorso assoluto o relativo a ec-work)",
+            "default": "out/firmware-fast.eelf"
+        }
+    ]
+}
