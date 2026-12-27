@@ -18,6 +18,7 @@
 .newline string "\r\n"
 
 .text: base 1000h
+fwEntry:
 lim fp 5000h
 lim g30 5000h
 lim g29 400h
@@ -55,6 +56,12 @@ lim l1 fwSleep
 sln l0 l1
 lim l0 IVT(9)
 lim l1 fwVPrint
+sln l0 l1
+lim l0 IVT(10)
+lim l1 fwMemcpy
+sln l0 l1
+lim l0 IVT(11)
+lim l1 fwMemset
 sln l0 l1
 
 // Inizializzo Palette con ISR
@@ -500,65 +507,20 @@ fwCopyDone:
 jne fwVPrintNext l15 g27
 ret
 
-// Costanti necessarie alla vecchia fill
+// INT 6 - MST usa il byte basso di l0 come indice di palette.
+// Righe complete contigue anche se la larghezza richiesta supera 320.
 fwFillInit:
-lim l9 4
-lim l10 16
-lim l11 3
-
-// Replica indice nei quattro byte senza overflow signed.
-fwFillSetup:
-lim l12 255
-and l0 l0 l12
-lim l12 8
-shl l13 l0 l12
-orr l0 l0 l13
-shl l13 l0 l10
-orr l0 l0 l13
-and l12 l6 l11
-jne fwFillBytes l12 g27
-jne fwFillGeneral l5 l10
-lim l11 308
-fwFill16:
-sln l6 l0
-sum l6 l6 l9
-sln l6 l0
-sum l6 l6 l9
-sln l6 l0
-sum l6 l6 l9
-sln l6 l0
-sum l6 l6 l11
-sub l4 l4 g28
-jne fwFill16 l4 g27
+jne fwFillRow l5 l7
+mst g31 l6 l0
 ret
 
-fwFillGeneral:
-and l11 l5 l11
-sub l12 l5 l11
-jmp fwFillSteps
-fwFillBytes:
-mov l12 g27
-mov l11 l5
-fwFillSteps:
-sub l7 l7 l5
+// Rettangolo parziale. Mantieni il passo video di 320 byte.
 fwFillRow:
-sum l14 l6 l12
-jeq fwFillTail l12 g27
-fwFillLong:
-sln l6 l0
-sum l6 l6 l9
-jne fwFillLong l6 l14
-jeq fwFillNext l11 g27
-fwFillTail:
-sum l14 l6 l11
-fwFillByte:
-sby l6 l0
-sum l6 l6 g28
-jne fwFillByte l6 l14
-fwFillNext:
+mst l5 l6 l0
 sum l6 l6 l7
 sub l4 l4 g28
 jne fwFillRow l4 g27
+
 fwReturn:
 ret
 
@@ -691,6 +653,30 @@ lim l0 FA000000h
 swd l0 g27
 
 jrg g11
+
+// INT 10 - memcpy(uint32_t size, uint8_t* dst, uint8_t* src)
+fwMemcpy:
+pop l0                 // src
+pop l1                 // dst
+pop l2                 // size
+lim l9 3
+sum g29 g29 l9
+
+mcp l2 l1 l0
+ret
+
+// INT 11 - memset(uint32_t size, uint8_t* dst, uint8_t value)
+fwMemset:
+pop l0                 // value
+pop l1                 // dst
+pop l2                 // size
+lim l9 3
+sum g29 g29 l9
+
+lim l8 FFh
+and l0 l0 l8
+mst l2 l1 l0
+ret
 
 fwEnd:
 nop

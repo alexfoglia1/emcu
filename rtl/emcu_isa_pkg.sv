@@ -38,8 +38,9 @@ typedef enum logic [7:0] {
 	_SHL        = 8'h22, // Shift left register
 	_SHR        = 8'h23, // Shift right register
     _MCP        = 8'h24, // Memcpy
+    _MST        = 8'h25, // Memset
 
-    OPCODE_SIZE = 8'h25
+    OPCODE_SIZE = 8'h26
 } emcu_opcode_t;
 
 typedef enum logic[8:0]
@@ -56,4 +57,10 @@ typedef enum logic[8:0]
     ERR_ALU_UNDERFLOW = 9'h100
 } emcu_errcode_t;
 
+typedef enum logic[8:0]
+{
+    REGISTER_SP = 9'h100,
+    REGISTER_FP = 9'h80,
+    REGISTER_RA = 9'h40
+} emcu_specreg_t;
 endpackage

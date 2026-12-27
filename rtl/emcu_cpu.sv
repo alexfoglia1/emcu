@@ -62,6 +62,8 @@ module emcu_rf(input wire clk,
 			   output logic[31:0] debug_fp,
 			   output logic[31:0] debug_ra);
 
+	import emcu_isa_pkg::*;
+
 	/** Questi sono i registri accedibili esplicitamente dalle istruzioni: l0-31, g0-31, fp, sp, ra **/
 	logic [31:0] registers [63:0];
 	logic [29:0] sp_internal;
@@ -75,15 +77,15 @@ module emcu_rf(input wire clk,
 	assign debug_ra = return_address;
 	
 	always_comb begin
-		if (rd_addr_1 < 64) begin
+		if (rd_addr_1 < REGISTER_RA) begin
 			rd_data_1 = registers[rd_addr_1];
 		end
 		else begin
-			if (rd_addr_1 == 9'h100) // Stack Pointer
+			if (rd_addr_1 == REGISTER_SP)
 				rd_data_1 = frame_pointer + stack_pointer;
-			else if (rd_addr_1 == 9'h80) // Frame pointer
+			else if (rd_addr_1 == REGISTER_FP)
 				rd_data_1 = frame_pointer;
-			else if (rd_addr_1 == 9'h40) // Return address
+			else if (rd_addr_1 == REGISTER_RA)
 				rd_data_1 = return_address;				
 			else
 				rd_data_1 = registers[0]; // Leggo sempre il l0 se codifica errata, intercettata prima comunque e CPU in fault
@@ -92,11 +94,11 @@ module emcu_rf(input wire clk,
 			rd_data_2 = registers[rd_addr_2];
 		end
 		else begin
-			if (rd_addr_2 == 9'h100) // Stack Pointer
+			if (rd_addr_2 == REGISTER_SP)
 				rd_data_2 = frame_pointer + stack_pointer;
-			else if (rd_addr_2 == 9'h80) // Frame pointer
+			else if (rd_addr_2 == REGISTER_FP)
 				rd_data_2 = frame_pointer;
-			else if (rd_addr_2 == 9'h40) // Return address
+			else if (rd_addr_2 == REGISTER_RA)
 				rd_data_2 = return_address;
 			else
 				rd_data_2 = registers[0]; // Leggo sempre il l0 se codifica errata, intercettata prima comunque e CPU in fault
@@ -106,7 +108,7 @@ module emcu_rf(input wire clk,
 	always_ff @(posedge clk or posedge rst)
 	begin
 		if (rst) begin
-			for (int i = 0; i < 64; i = i + 1) begin
+			for (int i = 0; i < REGISTER_RA; i = i + 1) begin
 				registers[i] <= 32'h0;
 			end
 			sp_internal <= 30'h0;
@@ -115,12 +117,12 @@ module emcu_rf(input wire clk,
 		end
 		else begin
 			if (wr_en) begin
-				if (wr_addr != 9'h100) begin // Stack Pointer modificabile solo mediante segnali di controllo increment/decrement 
-					if (wr_addr < 9'h40) // general purpose
+				if (wr_addr != REGISTER_SP) begin // Stack Pointer modificabile solo mediante segnali di controllo increment/decrement 
+					if (wr_addr < REGISTER_RA) // general purpose
 						registers[wr_addr] <= wr_data;
-					else if (wr_addr == 9'h40) // return address
+					else if (wr_addr == REGISTER_RA)
 						return_address <= wr_data;
-					else if (wr_addr == 9'h80) // frame pointer
+					else if (wr_addr == REGISTER_FP)
 						frame_pointer <= wr_data;
 				end
 			end
@@ -370,7 +372,8 @@ module emcu_memcpy_unit(
 	input wire clk,
 	input wire rst,
 
-	input logic en,
+	input logic en_cpy,
+	input logic en_set,
 
 	input logic extmem_ready,
 	input logic extmem_err,
@@ -389,11 +392,12 @@ module emcu_memcpy_unit(
 	output logic done,
 	output logic err
 );
-	typedef enum logic[1:0] { 
+	typedef enum logic[2:0] { 
 		IDLE,
 		READ_SOURCE,
 		WAIT_SOURCE,
-		WAIT_DEST
+		WAIT_DEST,
+		WAIT_SET
 	} memcpy_state_t;
 
 	logic [31:0] size;
@@ -423,7 +427,7 @@ module emcu_memcpy_unit(
 
 			case (state) 
 			IDLE: begin
-				if (en) begin
+				if (en_cpy) begin
 					if (memcpy_size == 32'h0) begin
 						done <= 1'b1;
 					end
@@ -433,6 +437,21 @@ module emcu_memcpy_unit(
 						dst <= memcpy_dst;
 
 						state <= READ_SOURCE;
+					end
+				end
+				else if (en_set) begin
+					if (memcpy_size == 32'h0) begin
+						done <= 1'b1;
+					end
+					else begin
+						size <= memcpy_size;
+
+						extmem_req <= 1'b1;
+						extmem_addr <= memcpy_dst;
+						extmem_write <= 1'b1;
+						extmem_wdata <= memcpy_src[7:0];
+
+						state <= WAIT_SET;
 					end
 				end
 			end
@@ -459,6 +478,27 @@ module emcu_memcpy_unit(
 						extmem_wdata <= extmem_rdata;
 
 						state <= WAIT_DEST;
+					end
+				end
+			end
+			WAIT_SET: begin
+				if (extmem_err) begin
+					state <= IDLE;
+					done <= 1'b1;
+					err <= 1'b1;
+					extmem_req <= 1'b0;
+					extmem_write <= 1'b0;
+				end
+				else if (extmem_ready) begin
+					if (size == 32'h1) begin
+						extmem_req <= 1'b0;
+						extmem_write <= 1'b0;
+						done <= 1'b1;
+						state <= IDLE;
+					end
+					else begin
+						extmem_addr <= extmem_addr + 32'h1;
+						size <= size - 32'h1;
 					end
 				end
 			end
@@ -701,7 +741,7 @@ module emcu_cpu_control(input logic clk,										// Clock da esterno
 						output logic[31:0] store_rf_value,						// Dirà alla CPU quale valore o lettura da registro salvare nel registro da aggiornare
 						output logic store_rf_source,							// Dirà alla CPU se store_rf_value è da considerarsi fornito da logica di controllo (memoria o ALU) oppure è un valore da leggere in RF
 
-						output logic memcpy_enable,								// Dirà alla CPU se abilitare memcpy
+						output logic[1:0] memcpy_enable,						// Dirà alla CPU se abilitare memcpy o memset
 						input logic memcpy_done,								// La CPU mi ha detto se memcpy è completato
 						input logic memcpy_fault,								// La CPU mi ha detto se memcpy ha fallito
 						output logic [31:0]	memcpy_size,						// Dirà alla CPU la dimensione della memcpy
@@ -781,7 +821,7 @@ module emcu_cpu_control(input logic clk,										// Clock da esterno
 			rf_increment_sp <= 1'b0;
 			rf_decrement_sp <= 1'b0;
 			memcpy_state <= MEMCPY_IDLE;
-			memcpy_enable <= 1'b0;
+			memcpy_enable <= 2'h0;
 			memcpy_size <= 32'h0;
 			memcpy_src <= 32'h0;
 			memcpy_dst <= 32'h0;
@@ -801,7 +841,7 @@ module emcu_cpu_control(input logic clk,										// Clock da esterno
 				enable_alu <= 1'b0;
 				store_rf_source <= 1'b0;
 				load_address_from_ivt <= 1'b0;
-				memcpy_enable <= 1'b0;
+				memcpy_enable <= 2'h0;
 
 				store_rf <= 1'b0;
 				rf_increment_sp <= 1'b0;
@@ -856,10 +896,7 @@ module emcu_cpu_control(input logic clk,										// Clock da esterno
 					state <= DECODE;
 				end
 				DECODE: begin
-					state <= EXECUTE; 
-					//32'h100 Stack Pointer
-					//32'h80 Frame Pointer
-					//32'h40 Return Address
+					state <= EXECUTE;
 					case (opcode)
 					_INT : begin
 						if (op1_All > 255) begin
@@ -868,51 +905,52 @@ module emcu_cpu_control(input logic clk,										// Clock da esterno
 						end
 					end
 					_LIM: begin
-						if (op1_All >= 64 && op1_All != 32'h80) begin
+						if (op1_All >= REGISTER_RA && op1_All != REGISTER_FP) begin
 							err_reg <= (err_reg | ERR_RF_OOB);
 							state <= FAULT;
 						end
 					end
 					_JRG: begin
-						if (op1_All >= 64) begin
+						if (op1_All >= REGISTER_RA) begin
 							err_reg <= (err_reg | ERR_RF_OOB);
 							state <= FAULT;							
 						end
 					end
 					_MOV, _SBY, _LBY, _SWD, _LWD, _SLN, _LLN: begin
-						if (op1_All >= 64 || op2_All >= 64) begin
+						if (op1_All >= REGISTER_RA || op2_All >= REGISTER_RA) begin
 							err_reg <= (err_reg | ERR_RF_OOB);
 							state <= FAULT;
 						end
 					end
 					_PSH, _POP: begin
-						if (op1_All > 64) begin /** h40 return address consentito **/
+						if (op1_All > REGISTER_RA) begin /** return address consentito **/
 							err_reg <= (err_reg | ERR_RF_OOB);
 							state <= FAULT;
 						end
 					end
 					_SUM, _SUB, _MUL, _DIV, _SHL, _SHR, _AND, _ORR, _XOR, _NOR, _NND: begin
-						if (op1_All >= 64 || op2_All >= 64 || op3_All >= 64) begin
+						if (op1_All >= REGISTER_RA || op2_All >= REGISTER_RA || op3_All >= REGISTER_RA) begin
 							err_reg <= (err_reg | ERR_RF_OOB);
 							state <= FAULT;
 						end
 					end
 					_NOT: begin
-						if (op1_All >= 64 || op2_All >= 64) begin
+						if (op1_All >= REGISTER_RA || op2_All >= REGISTER_RA) begin
 							err_reg <= err_reg | ERR_RF_OOB;
 							state <= FAULT;
 						end
 					end
 					_JEQ, _JNE, _JGT, _JLT: begin
-						if (op2_All >= 64 || op3_All >= 64) begin
+						if (op2_All >= REGISTER_RA || op3_All >= REGISTER_RA) begin
 							err_reg <= (err_reg | ERR_RF_OOB);
 							state <= FAULT;
 						end
 					end
-					_MCP: begin
-						if (op1_All >= 64 || op2_All >= 64 || op3_All >= 64) begin
+					_MCP, _MST: begin
+						if (op1_All >= REGISTER_RA || op2_All >= REGISTER_RA || op3_All >= REGISTER_RA) begin
 							err_reg <= (err_reg | ERR_RF_OOB);
 							state <= FAULT;
+							memcpy_state <= MEMCPY_IDLE;
 						end
 					end
 					default: begin end
@@ -934,7 +972,7 @@ module emcu_cpu_control(input logic clk,										// Clock da esterno
 							state <= WR_BACK;
 						end
 					end
-					_MCP: begin
+					_MCP, _MST: begin
 						state <= EXECUTE;
 						if (memcpy_state == MEMCPY_IDLE) begin
 							rf_source_1_sel <= 2'h0;
@@ -951,7 +989,7 @@ module emcu_cpu_control(input logic clk,										// Clock da esterno
 						else if (memcpy_state == MEMCPY_READ_OP3) begin
 							memcpy_src <= rf_read_data_1;
 							memcpy_state <= MEMCPY_TRANSFER;
-							memcpy_enable <= 1'b1;
+							memcpy_enable <= (opcode == _MCP) ? 2'h1 : 2'h2;
 						end
 						else begin
 							/** Memcpy transfer **/
@@ -1038,7 +1076,7 @@ module emcu_cpu_control(input logic clk,										// Clock da esterno
 						cpu_set_pc_address <= 1'b1;
 						cpu_pc_address_value <= op1_All;
 						store_rf <= 1'b1;
-						store_rf_register <= 9'h40;
+						store_rf_register <= REGISTER_RA;
 						store_rf_value <= program_counter + 32'hd;
 					end
 					_INT : begin
@@ -1145,7 +1183,7 @@ module emcu_cpu_control(input logic clk,										// Clock da esterno
 						mem_transfer_width <= 4'h4;
 						mem_read_or_write <= 1'b0;
 
-						mem_transfer_addr_rf_register <= 9'h100; // STACK POINTER register per il Register File
+						mem_transfer_addr_rf_register <= REGISTER_SP;
 						mem_transfer_val_rf_register <= op1_All[8:0]; // Push può vedere tutti e 9 i bit dei registri perchè puoi fare psh ra (return address)
 						state <= WR_BACK_WAIT;					
 					end
@@ -1154,7 +1192,7 @@ module emcu_cpu_control(input logic clk,										// Clock da esterno
 						mem_operation_about_data_or_instruction <= 1'b1;
 						mem_transfer_width <= 4'h4;
 						mem_read_or_write <= 1'b1;
-						mem_transfer_addr_rf_register <= 9'h100; // STACK POINTER register per il Register File
+						mem_transfer_addr_rf_register <= REGISTER_SP;
 						state <= WR_BACK_WAIT;					
 					end
 					default: /** Caso opcode non gestito **/
@@ -1214,7 +1252,7 @@ module emcu_cpu_control(input logic clk,										// Clock da esterno
 								cpu_set_pc_address <= 1'b1;
 								cpu_pc_address_value <= recv_from_mem;
 								store_rf <= 1'b1;
-								store_rf_register <= 9'h40;
+								store_rf_register <= REGISTER_RA;
 								store_rf_value <= program_counter + 32'hd;
 
 								state <= check_fetch_or_halt(single_step);
@@ -1319,7 +1357,7 @@ module emcu_cpu(
 	logic [31:0] extmem_addr_mem;
 	logic [7:0]  extmem_wdata_mem;
 /** CPU Wires to memcpy unit **/
-	logic memcpy_en;
+	logic [1:0] memcpy_en;
 	logic memcpy_done;
 	logic memcpy_err;
 	logic [31:0] memcpy_src;
@@ -1374,7 +1412,7 @@ module emcu_cpu(
 							   .mem_req(extmem_req_mem), .mem_write(extmem_write_mem), .mem_addr(extmem_addr_mem), .mem_wdata(extmem_wdata_mem));
 
 	
-	emcu_memcpy_unit memcpy_unit(.clk(clk), .rst(rst), .en(memcpy_en),
+	emcu_memcpy_unit memcpy_unit(.clk(clk), .rst(rst), .en_cpy(memcpy_en[0]), .en_set(memcpy_en[1]),
 								 .extmem_ready(mem_ready), .extmem_err(mem_error), .extmem_rdata(mem_rdata), .extmem_req(extmem_req_memcpy),
 								 .extmem_write(extmem_write_memcpy), .extmem_addr(extmem_addr_memcpy), .extmem_wdata(extmem_wdata_memcpy),
 								 .memcpy_size(memcpy_size), .memcpy_src(memcpy_src), .memcpy_dst(memcpy_dst),
@@ -1457,7 +1495,7 @@ module emcu_cpu(
 					2'h0: rf_read_addr_1 = op1_All[5:0];
 					2'h1: rf_read_addr_1 = op2_All[5:0];
 					2'h2: rf_read_addr_1 = op3_All[5:0];
-					2'h3: rf_read_addr_1 = 9'h040; // return address, usato da RET che è una JRG a registro speciale
+					2'h3: rf_read_addr_1 = REGISTER_RA; // usato da RET che è una JRG a registro speciale
 					default: rf_read_addr_1 = 9'h0;
 				endcase
 
@@ -1465,7 +1503,7 @@ module emcu_cpu(
 					2'h0: rf_read_addr_2 = op1_All[5:0];
 					2'h1: rf_read_addr_2 = op2_All[5:0];
 					2'h2: rf_read_addr_2 = op3_All[5:0];
-					2'h3: rf_read_addr_2 = 9'h040; // // return address, usato da RET che è una JRG a registro speciale
+					2'h3: rf_read_addr_2 = REGISTER_RA; // usato da RET che è una JRG a registro speciale
 					default: rf_read_addr_2 = 9'h0;
 				endcase
 			end
