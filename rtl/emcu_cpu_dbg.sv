@@ -18,6 +18,7 @@ module emcu_cpu_dbg(input wire  clk,
                     output logic step_request,
                     output logic continue_request,
                     output logic reset_request,
+                    output logic [31:0] breakpoint_value,
                          
                     /** Messaggi binari da propagare alla UART **/
                     input logic [31:0] rf_read_data_1,
@@ -28,6 +29,7 @@ module emcu_cpu_dbg(input wire  clk,
                     input logic [31:0] stack_pointer,
                     input logic [31:0] frame_pointer,
                     input logic [31:0] return_address,
+                    input logic breakpoint_hit,
 
                     /** Debug UART **/
                     input logic rxd,
@@ -56,6 +58,12 @@ module emcu_cpu_dbg(input wire  clk,
         TX_CR,
         TX_LF,
         DONE,
+        WAIT_BREAKPOINT,
+        READ_BREAKPOINT,
+        STORE_BREAKPOINT,
+        ECHO_BREAKPOINT,
+        ECHO_BREAKPOINT_HIT,
+        DONE_BREAKPOINT,
         ECHO,
         DUMP_PC,
         DUMP_OPCODE,
@@ -81,6 +89,7 @@ module emcu_cpu_dbg(input wire  clk,
     logic [31:0] internal_err_reg;
 
     logic [3:0] field_index;
+    logic breakpoint_pending;
 
     /** Faccio una foto allo stato della CPU **/
     logic [31:0] snapshot [0:N_FIELDS-1];
@@ -101,6 +110,7 @@ module emcu_cpu_dbg(input wire  clk,
     logic [7:0] rx_byte;
     logic [7:0] rx_fifo_len;
     logic [7:0] last_rx_byte;
+    logic [31:0] breakpoint_buffer;
 	logic fault_dumped;
 
     emcu_uart uart(
@@ -122,6 +132,18 @@ module emcu_cpu_dbg(input wire  clk,
             return 8'h30 + {4'b0, nibble};
         else
             return 8'h37 + {4'b0, nibble};
+    endfunction
+
+    function automatic logic [3:0] ascii_to_hex(input logic [7:0] ascii_byte);
+        if ((ascii_byte >= 8'h61) && (ascii_byte < 8'h67)) begin /** 'a' <= ascii_byte <= 'f' **/
+            return ascii_byte - 8'h57;
+        end
+        else if ((ascii_byte >= 8'h41) && (ascii_byte < 8'h47)) begin /** 'A' <= ascii_byte <= 'F' **/
+            return ascii_byte - 8'h37;
+        end
+        else begin
+            return ascii_byte - 8'h30;
+        end
     endfunction
 
     /** Assegnazione combinatoria di internal err reg per printare/dumpare sempre un intero unsigned a 32 bit **/
@@ -198,8 +220,10 @@ module emcu_cpu_dbg(input wire  clk,
             step_request <= 1'b0;
             continue_request <= 1'b0;
             last_rx_byte <= 8'h0;
-				fault_dumped <= 1'b0;
-                reset_request <= 1'b0;
+			fault_dumped <= 1'b0;
+            reset_request <= 1'b0;
+            breakpoint_value <= 32'hffffffff;
+            breakpoint_pending <= 1'b0;
 
             for (int i = 0; i < N_FIELDS; i++)
                 snapshot[i] <= 32'h0;
@@ -213,33 +237,49 @@ module emcu_cpu_dbg(input wire  clk,
             step_request <= 1'b0;
             continue_request <= 1'b0;
             reset_request <= 1'b0;
+            if (breakpoint_hit)
+                breakpoint_pending <= 1'b1;
+                
             if (!fault)
                 fault_dumped <= 1'b0;
+            
             case (state)
-                IDLE: begin
-                    if (fault && !fault_dumped) begin
-                        /** Qui faccio la fotografia allo stato, in questo modo anche se dovessero essere deasseriti dei segnali (E NON DOVREBBE SUCCEDERE) comunque mando quelli che erano veri appena il fault è stato asserito **/
-                        snapshot[0] <= program_counter;
-                        snapshot[1] <= {24'h0, opcode};
-                        snapshot[2] <= op1;
-                        snapshot[3] <= op2;
-                        snapshot[4] <= op3;
-                        snapshot[5] <= internal_err_reg;
-                        snapshot[6] <= {31'h0, alu_busy};
-                        snapshot[7] <= {31'h0, mem_error};
-                        snapshot[8] <= {31'h0, mem_busy};
-
-                        tx_bytes <= 8'h0;
-                        field_index <= 4'h0;
-						fault_dumped <= 1'b1;
-
-                        state <= TX_HEADER;
+                    ECHO_BREAKPOINT_HIT: begin
+                        if (uart_available) begin
+                            write_uart <= 1'b1;
+                            tx_byte <= 8'h62;
+                            state <= ECHO_BREAKPOINT;
+                        end
                     end
-                    else begin
-                        /** Try to receive a command **/
-                        if (rx_fifo_len > 0) begin
-                            last_rx_byte <= 8'h0;
-                            en_rx <= 1'b1;
+                    IDLE: begin
+                        if (breakpoint_pending) begin
+                            breakpoint_pending <= 1'b0;
+                            tx_bytes <= 8'h0;
+                            state <= ECHO_BREAKPOINT_HIT;
+                        end
+                        else if (fault && !fault_dumped) begin
+                            /** Qui faccio la fotografia allo stato, in questo modo anche se dovessero essere deasseriti dei segnali (E NON DOVREBBE SUCCEDERE) comunque mando quelli che erano veri appena il fault è stato asserito **/
+                            snapshot[0] <= program_counter;
+                            snapshot[1] <= {24'h0, opcode};
+                            snapshot[2] <= op1;
+                            snapshot[3] <= op2;
+                            snapshot[4] <= op3;
+                            snapshot[5] <= internal_err_reg;
+                            snapshot[6] <= {31'h0, alu_busy};
+                            snapshot[7] <= {31'h0, mem_error};
+                            snapshot[8] <= {31'h0, mem_busy};
+
+                            tx_bytes <= 8'h0;
+                            field_index <= 4'h0;
+                            fault_dumped <= 1'b1;
+
+                            state <= TX_HEADER;
+                        end
+                        else begin
+                            /** Try to receive a command **/
+                            if (rx_fifo_len > 0) begin
+                                last_rx_byte <= 8'h0;
+                                en_rx <= 1'b1;
                         end
                         else begin
                             if (rx_byte != last_rx_byte) begin
@@ -254,6 +294,12 @@ module emcu_cpu_dbg(input wire  clk,
                                     step_request <= 1'b1;
                                     state <= ECHO;
                                 end
+                                8'h62: begin /** 'b' **/
+                                    tx_bytes <= 8'h0;
+                                    breakpoint_buffer <= 32'h0;
+                                    breakpoint_value <= 32'hffffffff;
+                                    state <= WAIT_BREAKPOINT;
+                                end
                                 8'h63: begin /** 'c' **/
                                     continue_request <= 1'b1;
                                     state <= ECHO;
@@ -263,7 +309,7 @@ module emcu_cpu_dbg(input wire  clk,
                                     tx_bytes <= 8'h0;
                                 end
                                 8'h72: begin /** 'r' **/
-                                    state <= ECHO;
+                                state <= ECHO;
                                     reset_request <= 1'b1;
                                 end
                                 default: state <= IDLE; // Inutile ma mettiamo il default daei
@@ -271,12 +317,52 @@ module emcu_cpu_dbg(input wire  clk,
                             end
                         end
                     end
-					 end
+                end
+                WAIT_BREAKPOINT: begin
+                    if (rx_fifo_len != 0) begin
+                        en_rx <= 1'b1;
+                        state <= READ_BREAKPOINT;
+                        end
+                end
+                READ_BREAKPOINT: begin
+                    state <= STORE_BREAKPOINT;
+                end
+                STORE_BREAKPOINT: begin
+                    breakpoint_buffer <= {breakpoint_buffer[27:0], ascii_to_hex(rx_byte)};
+
+                    if (tx_bytes == 8'h7) begin
+                        tx_bytes <= 8'h0;
+                        state <= DONE_BREAKPOINT;
+                    end
+                    else begin
+                        tx_bytes <= tx_bytes + 8'h1;
+                        state <= WAIT_BREAKPOINT;
+                    end
+                end
+                DONE_BREAKPOINT: begin
+                    breakpoint_value <= breakpoint_buffer;
+                    last_rx_byte <= rx_byte;
+                    state <= ECHO_BREAKPOINT;
+                end
+                ECHO_BREAKPOINT: begin
+                    if (uart_available) begin                    
+                        write_uart <= 1'b1;
+                        
+                        tx_byte <= hex_to_ascii(breakpoint_value[31 - tx_bytes * 4 -: 4]);
+                        if (tx_bytes == 8'h7) begin
+                            tx_bytes <= 8'h0;
+                            state <= IDLE;
+                        end
+                        else begin
+                            tx_bytes <= tx_bytes + 8'd1;
+                        end                    
+                    end                    
+                end
                 DUMP_PC: begin
                     if (uart_available) begin
                         write_uart <= 1'b1;
                         tx_byte <= program_counter[$bits(program_counter) - 1 - tx_bytes * 8 -: 8];
-                        
+                         
                         if (tx_bytes == 8'h3) begin
                             tx_bytes <= 8'h0;
                             state <= DUMP_OPCODE;
@@ -310,7 +396,7 @@ module emcu_cpu_dbg(input wire  clk,
                 DUMP_OPERAND_2: begin
                     if (uart_available) begin
                         write_uart <= 1'b1;
-                        
+                            
                         tx_byte <= op2[$bits(op2) - 1 - tx_bytes * 8 -: 8];
                         if (tx_bytes == 8'h3) begin
                             tx_bytes <= 8'h0;
@@ -345,7 +431,7 @@ module emcu_cpu_dbg(input wire  clk,
                             state <= DUMP_RF_READ_DATA_1;
                         end
                         else begin
-                           tx_bytes <= tx_bytes + 8'd1;
+                        tx_bytes <= tx_bytes + 8'd1;
                         end                    
                     end                    
                 end
@@ -366,7 +452,7 @@ module emcu_cpu_dbg(input wire  clk,
                 DUMP_RF_READ_DATA_2: begin
                     if (uart_available) begin
                         write_uart <= 1'b1;
-                        
+                            
                         tx_byte <= rf_read_data_2[$bits(rf_read_data_2) - 1 - tx_bytes * 8 -: 8];
                         if (tx_bytes == 8'h3) begin
                             tx_bytes <= 8'h0;
@@ -410,7 +496,7 @@ module emcu_cpu_dbg(input wire  clk,
                 DUMP_RETADDR: begin
                     if (uart_available) begin
                         write_uart <= 1'b1;
-                        
+                            
                         tx_byte <= return_address[$bits(return_address) - 1 - tx_bytes * 8 -: 8];
                         if (tx_bytes == 8'h3) begin
                             tx_bytes <= 8'h0;
@@ -424,7 +510,7 @@ module emcu_cpu_dbg(input wire  clk,
                 DUMP_SP: begin
                     if (uart_available) begin
                         write_uart <= 1'b1;
-                        
+                            
                         tx_byte <= stack_pointer[$bits(stack_pointer) - 1 - tx_bytes * 8 -: 8];
                         if (tx_bytes == 8'h3) begin
                             tx_bytes <= 8'h0;
@@ -438,7 +524,7 @@ module emcu_cpu_dbg(input wire  clk,
                 DUMP_FP: begin
                     if (uart_available) begin
                         write_uart <= 1'b1;
-                        
+                            
                         tx_byte <= frame_pointer[$bits(frame_pointer) - 1 - tx_bytes * 8 -: 8];
                         if (tx_bytes == 8'h3) begin
                             tx_bytes <= 8'h0;
@@ -523,7 +609,7 @@ module emcu_cpu_dbg(input wire  clk,
                         state <= IDLE;
                     end
                 end
-                DONE: begin
+                    DONE: begin
                     state <= IDLE;
                 end
                 default: begin

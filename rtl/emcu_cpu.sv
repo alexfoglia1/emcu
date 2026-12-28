@@ -753,7 +753,9 @@ module emcu_cpu_control(input logic clk,										// Clock da esterno
 						output logic [8:0] err_reg,								// Comunica alla CPU il valore del registro REGERR
 						input logic halt_request,								// La CPU mi ha detto se il debugger ha comandato "halt"
 						input logic step_request,								// La CPU mi ha detto se il debugger ha comandato "step"
-						input logic continue_request							// La CPU mi ha detto se il debugger ha comandato "continue"
+						input logic continue_request,							// La CPU mi ha detto se il debugger ha comandato "continue"
+						input logic [31:0] breakpoint_addr,						// La CPU mi ha detto il valore di program counter a cui associare un breakpoint
+						output logic breakpoint_hit								// Comunica alla CPU di aver raggiunto un breakpoint, quindi al debugger
 						);
 
 	import emcu_isa_pkg::*;
@@ -825,6 +827,7 @@ module emcu_cpu_control(input logic clk,										// Clock da esterno
 			memcpy_size <= 32'h0;
 			memcpy_src <= 32'h0;
 			memcpy_dst <= 32'h0;
+			breakpoint_hit <= 1'b0;
 
 			fault <= 1'b0;
 			single_step <= 1'b0;
@@ -846,6 +849,7 @@ module emcu_cpu_control(input logic clk,										// Clock da esterno
 				store_rf <= 1'b0;
 				rf_increment_sp <= 1'b0;
 				rf_decrement_sp <= 1'b0;
+				breakpoint_hit <= 1'b0;
 			
 				if (halt_request) begin
 					local_halt <= 1'b1;
@@ -896,65 +900,71 @@ module emcu_cpu_control(input logic clk,										// Clock da esterno
 					state <= DECODE;
 				end
 				DECODE: begin
-					state <= EXECUTE;
-					case (opcode)
-					_INT : begin
-						if (op1_All > 255) begin
-							err_reg <= (err_reg | ERR_ILLG_INSTR);
-							state <= FAULT;
-						end
+					if (program_counter == breakpoint_addr) begin
+						state <= HALT;
+						breakpoint_hit <= 1'b1;
 					end
-					_LIM: begin
-						if (op1_All >= REGISTER_RA && op1_All != REGISTER_FP) begin
-							err_reg <= (err_reg | ERR_RF_OOB);
-							state <= FAULT;
+					else begin
+						state <= EXECUTE;
+						case (opcode)
+						_INT : begin
+							if (op1_All > 255) begin
+								err_reg <= (err_reg | ERR_ILLG_INSTR);
+								state <= FAULT;
+							end
 						end
-					end
-					_JRG: begin
-						if (op1_All >= REGISTER_RA) begin
-							err_reg <= (err_reg | ERR_RF_OOB);
-							state <= FAULT;							
+						_LIM: begin
+							if (op1_All >= REGISTER_RA && op1_All != REGISTER_FP) begin
+								err_reg <= (err_reg | ERR_RF_OOB);
+								state <= FAULT;
+							end
 						end
-					end
-					_MOV, _SBY, _LBY, _SWD, _LWD, _SLN, _LLN: begin
-						if (op1_All >= REGISTER_RA || op2_All >= REGISTER_RA) begin
-							err_reg <= (err_reg | ERR_RF_OOB);
-							state <= FAULT;
+						_JRG: begin
+							if (op1_All >= REGISTER_RA) begin
+								err_reg <= (err_reg | ERR_RF_OOB);
+								state <= FAULT;							
+							end
 						end
-					end
-					_PSH, _POP: begin
-						if (op1_All > REGISTER_RA) begin /** return address consentito **/
-							err_reg <= (err_reg | ERR_RF_OOB);
-							state <= FAULT;
+						_MOV, _SBY, _LBY, _SWD, _LWD, _SLN, _LLN: begin
+							if (op1_All >= REGISTER_RA || op2_All >= REGISTER_RA) begin
+								err_reg <= (err_reg | ERR_RF_OOB);
+								state <= FAULT;
+							end
 						end
-					end
-					_SUM, _SUB, _MUL, _DIV, _SHL, _SHR, _AND, _ORR, _XOR, _NOR, _NND: begin
-						if (op1_All >= REGISTER_RA || op2_All >= REGISTER_RA || op3_All >= REGISTER_RA) begin
-							err_reg <= (err_reg | ERR_RF_OOB);
-							state <= FAULT;
+						_PSH, _POP: begin
+							if (op1_All > REGISTER_RA) begin /** return address consentito **/
+								err_reg <= (err_reg | ERR_RF_OOB);
+								state <= FAULT;
+							end
 						end
-					end
-					_NOT: begin
-						if (op1_All >= REGISTER_RA || op2_All >= REGISTER_RA) begin
-							err_reg <= err_reg | ERR_RF_OOB;
-							state <= FAULT;
+						_SUM, _SUB, _MUL, _DIV, _SHL, _SHR, _AND, _ORR, _XOR, _NOR, _NND: begin
+							if (op1_All >= REGISTER_RA || op2_All >= REGISTER_RA || op3_All >= REGISTER_RA) begin
+								err_reg <= (err_reg | ERR_RF_OOB);
+								state <= FAULT;
+							end
 						end
-					end
-					_JEQ, _JNE, _JGT, _JLT: begin
-						if (op2_All >= REGISTER_RA || op3_All >= REGISTER_RA) begin
-							err_reg <= (err_reg | ERR_RF_OOB);
-							state <= FAULT;
+						_NOT: begin
+							if (op1_All >= REGISTER_RA || op2_All >= REGISTER_RA) begin
+								err_reg <= err_reg | ERR_RF_OOB;
+								state <= FAULT;
+							end
 						end
-					end
-					_MCP, _MST: begin
-						if (op1_All >= REGISTER_RA || op2_All >= REGISTER_RA || op3_All >= REGISTER_RA) begin
-							err_reg <= (err_reg | ERR_RF_OOB);
-							state <= FAULT;
-							memcpy_state <= MEMCPY_IDLE;
+						_JEQ, _JNE, _JGT, _JLT: begin
+							if (op2_All >= REGISTER_RA || op3_All >= REGISTER_RA) begin
+								err_reg <= (err_reg | ERR_RF_OOB);
+								state <= FAULT;
+							end
 						end
+						_MCP, _MST: begin
+							if (op1_All >= REGISTER_RA || op2_All >= REGISTER_RA || op3_All >= REGISTER_RA) begin
+								err_reg <= (err_reg | ERR_RF_OOB);
+								state <= FAULT;
+								memcpy_state <= MEMCPY_IDLE;
+							end
+						end
+						default: begin end
+						endcase
 					end
-					default: begin end
-					endcase
 				end
 				EXECUTE: begin
 					case (opcode)
@@ -1379,6 +1389,7 @@ module emcu_cpu(
 	logic store_rf_source;
 	logic load_address_from_ivt;
 	logic memcpy_bus_owner;
+	logic breakpoint_hit;
 /** CPU Wires to debugger **/
 	logic dbg_halt_request;
 	logic dbg_step_request;
@@ -1387,6 +1398,8 @@ module emcu_cpu(
 	logic [31:0] debug_sp;
 	logic [31:0] debug_fp;
 	logic [31:0] debug_ra;
+	logic [31:0] hw_breakpoint;
+
 
 	import emcu_mem_pkg::*;
 
@@ -1448,11 +1461,13 @@ module emcu_cpu(
 									/** Fault signals **/
 									.fault(cpu_fault), .err_reg(err_reg),
 									/** Debugger signals **/
-									.halt_request(dbg_halt_request), .step_request(dbg_step_request), .continue_request(dbg_continue_request));
+									.halt_request(dbg_halt_request), .step_request(dbg_step_request), .continue_request(dbg_continue_request),
+									.breakpoint_addr(hw_breakpoint), .breakpoint_hit(breakpoint_hit));
 
 	emcu_cpu_dbg debugger(.clk(clk), .rst(rst), .fault(cpu_fault), .program_counter(program_counter), .opcode(opcode), .op1(op1_All), .op2(op2_All), .op3(op3_All), .err_reg(err_reg),
 							   .alu_busy(alu_busy), .mem_error(mem_internal_error), .mem_busy(mem_busy), .rxd(debug_rxd), .txd(debug_txd),
 							   .halt_request(dbg_halt_request), .step_request(dbg_step_request), .continue_request(dbg_continue_request),
+							    .breakpoint_value(hw_breakpoint), .breakpoint_hit(breakpoint_hit),
 							   .stack_pointer(debug_sp), .frame_pointer(debug_fp), .return_address(debug_ra), .reset_request(dbg_rst),
 							   .rf_read_data_1(rf_read_data_1), .rf_read_data_2(rf_read_data_2), .rf_read_addr_1(rf_read_addr_1), .rf_read_addr_2(rf_read_addr_2));
 

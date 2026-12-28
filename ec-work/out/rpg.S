@@ -1,4 +1,4 @@
-.data: base 65520
+.data: base 196608
 .ecData_sprite_front_0 byte [5:0]
 .ecData_sprite_front_5 byte [255,255,255,255,255,255,0,0,0,0,0,0,0,0,0,255,112,112,112,112,112,112,255,0,0,0,0,0,0,0,255,112,112,112,112,112,112,112,112,255,0,0,0,0,0,0,255,112,112,112,112,112,112,112,112,255,0,0,0,0,0,255,255,255]
 .ecData_sprite_front_69 byte [112,144,144,144,144,112,255,255,255,0,0,0,0,255,255,160,255,255,255,255,255,255,160,255,255,0,0,0,255,160,255,160,160,160,160,160,160,160,160,255,160,255,0,0,255,160,160,160,160,255,160,160,255,160,160,160,160,255,0,0,0,255,255,160]
@@ -14,14 +14,14 @@
 .ecData_palette_704 byte [238,14,238,14,238,14,238,14,238,14,238,14,238,14,238,14,238,14,238,14,238,14,238,14,238,14,238,14,238,14,238,14,255,15,255,15,255,15,255,15,255,15,255,15,255,15,255,15,255,15,255,15,255,15,255,15,255,15,255,15,255,15,0,0]
 .ecData_prompt_768 byte [89,48,58,32,0]
 .ecData_padding_773 byte [3:0]
-.text: base 196608
-lim fp 393216
-lim g30 393216
-lim g29 16695296
+.text: base 65536
+lim fp 262144
+lim g30 262144
+lim g29 16728064
 lim g28 1
 lim g27 0
 lim g26 2147483648
-lim g25 216030
+lim g25 197384
 jal ecFn_main
 ecDone:
 jmp 0
@@ -351,6 +351,17 @@ jlt ecStackFault g30 g25
 jeq ecStackFault g29 g27
 sub g29 g29 g28
 psh ra
+lim l0 4294967295
+mov l2 l0
+jeq ecStackFault g29 g27
+sub g29 g29 g28
+psh l2
+lim l0 0
+lim l4 255
+and l0 l0 l4
+pop l2
+sum g29 g29 g28
+sby l2 l0
 lim l0 4194304000
 mov l2 l0
 jeq ecStackFault g29 g27
@@ -376,7 +387,7 @@ sub g29 g29 g28
 psh l0
 int 11
 mov l0 g31
-lim l2 65776
+lim l2 196864
 mov l0 l2
 jeq ecStackFault g29 g27
 sub g29 g29 g28
@@ -471,7 +482,7 @@ sum l2 g30 l2
 sln l2 l0
 lim l2 85
 sum l2 g30 l2
-lim l1 66288
+lim l1 197376
 lim l3 5
 ecL_main_17:
 lby l0 l1
@@ -1243,7 +1254,7 @@ lim l2 12
 sum l2 g30 l2
 sln l2 l0
 ecL_main_86:
-lim l2 65520
+lim l2 196608
 mov l0 l2
 jeq ecStackFault g29 g27
 sub g29 g29 g28

@@ -85,6 +85,7 @@ void vprintf(char* buffer, uint16_t x, uint16_t y)
     __int(INT_VPRINTF, buffer, 0x3066, x, y);
 }
 
+#define UNVALID_ADDR 0xffffffff
 
 void main()
 {
