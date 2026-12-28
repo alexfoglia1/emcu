@@ -4,9 +4,8 @@
         {
             "label": "eC - Build",
             "type": "process",
-            "command": "py",
+            "command": "python3",
             "args": [
-                "-3",
                 "${workspaceFolder}/tools/ec.py",
                 "${file}"
             ],
@@ -19,9 +18,8 @@
         {
             "label": "eC - Build custom",
             "type": "process",
-            "command": "py",
+            "command": "python3",
             "args": [
-                "-3",
                 "${workspaceFolder}/tools/ec.py",
                 "${file}",
                 "--text-base=${input:textBase}",
