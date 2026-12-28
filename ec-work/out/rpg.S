@@ -351,17 +351,6 @@ jlt ecStackFault g30 g25
 jeq ecStackFault g29 g27
 sub g29 g29 g28
 psh ra
-lim l0 4294967295
-mov l2 l0
-jeq ecStackFault g29 g27
-sub g29 g29 g28
-psh l2
-lim l0 0
-lim l4 255
-and l0 l0 l4
-pop l2
-sum g29 g29 g28
-sby l2 l0
 lim l0 4194304000
 mov l2 l0
 jeq ecStackFault g29 g27

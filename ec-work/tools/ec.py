@@ -14,17 +14,23 @@ ROOT = Path(__file__).resolve().parents[1]
 def tool(name, variable, project):
     if os.environ.get(variable):
         return str(Path(os.environ[variable]).resolve(strict=True))
+
     exe = name + (".exe" if os.name == "nt" else "")
+
     for root in (ROOT, *ROOT.parents):
-        if not (root / project).is_dir():
+        build_dir = root / project / "build"
+        if not build_dir.is_dir():
             continue
-        for directory in (root / project / "build" / "Release", root / project / "build"):
-            path = directory / exe
-            if path.is_file():
-                return str(path)
+
+        candidates = [p for p in build_dir.rglob(exe) if p.is_file()]
+        if candidates:
+            candidates.sort(key=lambda p: ("release" not in str(p.relative_to(build_dir)).lower(), -p.stat().st_mtime))
+            return str(candidates[0])
+
     found = shutil.which(exe)
     if found:
         return found
+
     raise RuntimeError(f"Cannot find {exe}. Set {variable} to its absolute path.")
 
 
