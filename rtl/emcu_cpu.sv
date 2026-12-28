@@ -1294,6 +1294,8 @@ module emcu_cpu(
     input logic mem_ready,
     input logic mem_error,
 
+	output logic cpu_rst_out,
+
 	output logic [7:0] to_display[4],
 	output logic debug_txd,
 	input logic debug_rxd);
@@ -1332,6 +1334,7 @@ module emcu_cpu(
 
 	logic [1:0] rf_source_1_sel;
 	logic [1:0] rf_source_2_sel;
+	logic cpu_rst;
 
 /** CPU Wires to program counter **/
 	logic increment_pc;
@@ -1380,23 +1383,24 @@ module emcu_cpu(
 	logic dbg_halt_request;
 	logic dbg_step_request;
 	logic dbg_continue_request;
+	logic dbg_rst;
 	logic [31:0] debug_sp;
 	logic [31:0] debug_fp;
 	logic [31:0] debug_ra;
 
 	import emcu_mem_pkg::*;
 
-	emcu_pc pc(.clk(clk), .rst(rst), .increment(increment_pc), .load(load_address_pc), .address(jump_destination), .pc(program_counter));
+	emcu_pc pc(.clk(clk), .rst(cpu_rst), .increment(increment_pc), .load(load_address_pc), .address(jump_destination), .pc(program_counter));
 
 	emcu_instr_dec instr_dec(.instruction(instruction_register), .opcode(opcode), .op1_All(op1_All), .op2_All(op2_All), .op3_All(op3_All));
-	emcu_rf register_file(.clk(clk), .rst(rst), .wr_en(rf_write_enable),
+	emcu_rf register_file(.clk(clk), .rst(cpu_rst), .wr_en(rf_write_enable),
 						  .wr_addr(rf_write_addr), .wr_data(rf_write_data),
 						  .increment_sp(rf_increment_sp), .decrement_sp(rf_decrement_sp),
 						  .rd_addr_1(rf_read_addr_1), .rd_addr_2(rf_read_addr_2),
 						  .rd_data_1(rf_read_data_1), .rd_data_2(rf_read_data_2),
 						  .debug_sp(debug_sp), .debug_fp(debug_fp), .debug_ra(debug_ra));
 
-	emcu_alu alu(.clk(clk), .rst(rst), .en(alu_enable), .operation_instr(opcode),
+	emcu_alu alu(.clk(clk), .rst(cpu_rst), .en(alu_enable), .operation_instr(opcode),
 				  .operand_1_rf(rf_read_data_1), .operand_2_rf(rf_read_data_2),
 				  .result(alu_result), .err_invalid_op(alu_invalid_opcode),
 				  .busy(alu_busy), .done(alu_done),
@@ -1404,7 +1408,7 @@ module emcu_cpu(
 
 	 
 	
-	emcu_memory mem_interface(.clk(clk), .rst(rst), .en(mem_enable), .d_or_i(mem_operation_about_data_or_instruction), .read_or_write(mem_read_or_write),
+	emcu_memory mem_interface(.clk(clk), .rst(cpu_rst), .en(mem_enable), .d_or_i(mem_operation_about_data_or_instruction), .read_or_write(mem_read_or_write),
 							   .transfer_width(mem_transfer_width), .program_counter(program_counter), .data_address(mem_address_to_access),
 								.data_to_mem(mem_data_to_write), .data_from_mem(mem_data_read), .busy(mem_busy), .done(mem_done), .err(mem_internal_error),
 							   /** Connecting mem_interface to external provider **/
@@ -1412,13 +1416,13 @@ module emcu_cpu(
 							   .mem_req(extmem_req_mem), .mem_write(extmem_write_mem), .mem_addr(extmem_addr_mem), .mem_wdata(extmem_wdata_mem));
 
 	
-	emcu_memcpy_unit memcpy_unit(.clk(clk), .rst(rst), .en_cpy(memcpy_en[0]), .en_set(memcpy_en[1]),
+	emcu_memcpy_unit memcpy_unit(.clk(clk), .rst(cpu_rst), .en_cpy(memcpy_en[0]), .en_set(memcpy_en[1]),
 								 .extmem_ready(mem_ready), .extmem_err(mem_error), .extmem_rdata(mem_rdata), .extmem_req(extmem_req_memcpy),
 								 .extmem_write(extmem_write_memcpy), .extmem_addr(extmem_addr_memcpy), .extmem_wdata(extmem_wdata_memcpy),
 								 .memcpy_size(memcpy_size), .memcpy_src(memcpy_src), .memcpy_dst(memcpy_dst),
 								 .done(memcpy_done), .err(memcpy_err));
 
-	emcu_cpu_control cpu_controller(.clk(clk), .rst(rst),
+	emcu_cpu_control cpu_controller(.clk(clk), .rst(cpu_rst),
 									/** Memory signals **/
 									.mem_busy(mem_busy), .mem_done(mem_done), .enable_mem(mem_enable), .recv_from_mem(mem_data_read[31:0]),
 									.mem_err(mem_internal_error), .opcode(opcode),
@@ -1449,7 +1453,7 @@ module emcu_cpu(
 	emcu_cpu_dbg debugger(.clk(clk), .rst(rst), .fault(cpu_fault), .program_counter(program_counter), .opcode(opcode), .op1(op1_All), .op2(op2_All), .op3(op3_All), .err_reg(err_reg),
 							   .alu_busy(alu_busy), .mem_error(mem_internal_error), .mem_busy(mem_busy), .rxd(debug_rxd), .txd(debug_txd),
 							   .halt_request(dbg_halt_request), .step_request(dbg_step_request), .continue_request(dbg_continue_request),
-							   .stack_pointer(debug_sp), .frame_pointer(debug_fp), .return_address(debug_ra),
+							   .stack_pointer(debug_sp), .frame_pointer(debug_fp), .return_address(debug_ra), .reset_request(dbg_rst),
 							   .rf_read_data_1(rf_read_data_1), .rf_read_data_2(rf_read_data_2), .rf_read_addr_1(rf_read_addr_1), .rf_read_addr_2(rf_read_addr_2));
 
 	logic [7:0] dig1;
@@ -1467,8 +1471,8 @@ module emcu_cpu(
 	assign to_display[2] = dig3;
 	assign to_display[3] = dig4;
 	
-	always_ff @(posedge clk or posedge rst) begin
-    if (rst)
+	always_ff @(posedge clk or posedge cpu_rst) begin
+    if (cpu_rst)
         instruction_register <= 104'b0;
     else if (load_instruction_commanded_by_control)
         instruction_register <= mem_data_read;
@@ -1521,7 +1525,8 @@ module emcu_cpu(
 			mem_data_to_write = rf_read_data_2;
 		end
 	end
-
+	assign cpu_rst = rst | dbg_rst;
+	assign cpu_rst_out = cpu_rst;
 	assign rf_write_data = store_rf_source ? rf_read_data_1 : rf_write_data_ctrl;
 	assign jump_destination = ctrl_load_address_from_rf ? rf_read_data_1 : ctrl_load_address_immediate_value;
 	assign load_address_pc = ctrl_load_address_immediate | ctrl_load_address_from_rf;

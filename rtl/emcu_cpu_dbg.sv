@@ -17,6 +17,7 @@ module emcu_cpu_dbg(input wire  clk,
                     output logic halt_request,
                     output logic step_request,
                     output logic continue_request,
+                    output logic reset_request,
                          
                     /** Messaggi binari da propagare alla UART **/
                     input logic [31:0] rf_read_data_1,
@@ -198,6 +199,7 @@ module emcu_cpu_dbg(input wire  clk,
             continue_request <= 1'b0;
             last_rx_byte <= 8'h0;
 				fault_dumped <= 1'b0;
+                reset_request <= 1'b0;
 
             for (int i = 0; i < N_FIELDS; i++)
                 snapshot[i] <= 32'h0;
@@ -210,7 +212,9 @@ module emcu_cpu_dbg(input wire  clk,
             halt_request <= 1'b0;
             step_request <= 1'b0;
             continue_request <= 1'b0;
-
+            reset_request <= 1'b0;
+            if (!fault)
+                fault_dumped <= 1'b0;
             case (state)
                 IDLE: begin
                     if (fault && !fault_dumped) begin
@@ -257,6 +261,10 @@ module emcu_cpu_dbg(input wire  clk,
                                 8'h70: begin /** 'p' **/ 
                                     state <= DUMP_PC;
                                     tx_bytes <= 8'h0;
+                                end
+                                8'h72: begin /** 'r' **/
+                                    state <= ECHO;
+                                    reset_request <= 1'b1;
                                 end
                                 default: state <= IDLE; // Inutile ma mettiamo il default daei
                                 endcase

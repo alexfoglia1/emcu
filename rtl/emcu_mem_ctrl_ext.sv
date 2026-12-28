@@ -84,6 +84,7 @@ endmodule
 
 module emcu_mem_ctrl_ext(input logic mem_clk,
                          input logic mem_rst,
+                         input logic cpu_rst,
 
                          input logic mem_req,
                          input logic mem_write,
@@ -185,7 +186,10 @@ module emcu_mem_ctrl_ext(input logic mem_clk,
     logic dram_busy;
     logic dram_done;
     logic dram_initalized;
+    logic ctrl_rst;
+
     assign dram_offset = mem_addr - MEM_ADDR_SDRAM_BASE;
+    assign ctrl_rst = mem_rst | cpu_rst;
 
     emcu_ram m_ram(.clk(mem_clk), .enable(ram_enable), .write_enable(ram_wr_en), .addr(ram_addr_to_read), .wdata(ram_wdata), .rdata(ram_rdata));
     emcu_sdram_ctrl m_sdram(.clk(mem_clk), .rst(mem_rst),
@@ -193,7 +197,7 @@ module emcu_mem_ctrl_ext(input logic mem_clk,
                             .req(dram_req), .write_enable(dram_wr_en), .byte_enable(dram_byte_en), .rdata(dram_rdata), .wdata(dram_wdata), .addr(dram_full_addr), .busy(dram_busy), .done(dram_done), .init_done(dram_initalized)
                             );
 
-    emcu_uart m_uart(.clk(mem_clk), .rst(mem_rst), .tx(uart_tx_request), .rx(uart_rx_request), .uart_rx_fifo_len(uart_rx_fifo_len),
+    emcu_uart m_uart(.clk(mem_clk), .rst(ctrl_rst), .tx(uart_tx_request), .rx(uart_rx_request), .uart_rx_fifo_len(uart_rx_fifo_len),
                      .tx_byte(uart_tx_byte), .rx_byte(uart_rx_byte), .txd(uart_txd), .rxd(uart_rxd), .uart_tx_fifo_len(uart_tx_fifo_len));
 
     emcu_vram m_vram(.clk(mem_clk), .enable(vram_enable), .write_enable(vram_wr_en), .addr(vram_address), .wdata(vram_px_in), .rdata(vram_px_out), .vga_addr(vga_vram_address), .vga_rdata(vga_vram_px_out));
@@ -203,8 +207,9 @@ module emcu_mem_ctrl_ext(input logic mem_clk,
     assign palette_access = ((mem_addr >= MEM_ADDR_PALETTE_BASE) && (mem_addr <= MEM_ADDR_PALETTE_END));
 
 
-    always_ff @(posedge mem_clk or posedge mem_rst) begin
-        if (mem_rst) begin
+
+    always_ff @(posedge mem_clk or posedge ctrl_rst) begin
+        if (ctrl_rst) begin
             mem_rdata <= 8'h0;
             mem_ready <= 1'b0;
             mem_error <= 1'b0;

@@ -60,6 +60,7 @@ module emcu_soc(
     logic [15:0] pad_buttons;
     logic pad_present;
     logic vga_vblank;
+    logic cpu_rst;
 	 
 	logic [15:0] audio_freq;
 
@@ -76,7 +77,8 @@ module emcu_soc(
                  .mem_error(mem_error),
                  .to_display(to_display),
                  .debug_txd(debug_txd),
-                 .debug_rxd(debug_rxd));
+                 .debug_rxd(debug_rxd),
+                 .cpu_rst_out(cpu_rst));
 
     emcu_ticks_counter ticks_counter(.clk(clk), .rst(rst_to_mem), .rd_en(ticks_rd_en), .microseconds(ticks));
 
@@ -84,6 +86,7 @@ module emcu_soc(
 
     emcu_mem_ctrl_ext mem_ctrl(.mem_clk(clk),
                                .mem_rst(rst_to_mem),
+                               .cpu_rst(cpu_rst),
                                .mem_req(mem_req),
                                .mem_write(mem_write),
                                .mem_addr(mem_addr),
