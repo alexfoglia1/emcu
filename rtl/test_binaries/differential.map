@@ -1,0 +1,4 @@
+EMCU ASSEMBLER - MEMORY MAP
+SECTION        ADDRESS        SIZE        SYMBOL
+------------------------------------------------
+.text          0x000100D0     117         funct
