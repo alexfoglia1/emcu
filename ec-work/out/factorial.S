@@ -416,6 +416,8 @@ sub g29 g29 g28
 psh l0
 int 11
 mov l0 g31
+int 7
+mov l0 g31
 lim l0 5
 mov l2 g30
 sln l2 l0
@@ -459,6 +461,11 @@ jeq ecStackFault g29 g27
 sub g29 g29 g28
 psh l0
 jal ecFn_vprintf
+ecL_main_21:
+lim l0 1
+jeq ecL_main_22 l0 g27
+jmp ecL_main_21
+ecL_main_22:
 ecL_main_20:
 pop ra
 sum g29 g29 g28

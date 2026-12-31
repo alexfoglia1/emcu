@@ -5,5 +5,10 @@
         "**/*.sv",
         "**/*.v"
     ],
-    "verilog.index.enableSymlinks": true
+    "verilog.index.enableSymlinks": true,
+
+    "markdown.preview.openMarkdownLinks": "inEditor",
+    "workbench.editorAssociations": {
+        "*.md": "vscode.markdown.preview.editor"
+    }
 }

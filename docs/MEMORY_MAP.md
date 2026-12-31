@@ -1,36 +1,78 @@
-# Memory map — v2
+# EMCU memory map and video
 
-All addresses are byte addresses. The address space is 32 bits, but only the following regions are mapped.
+The DE10-Lite SoC exposes a 32-bit byte address space. The CPU transfers one byte at a time over its 8-bit data bus. Multi-byte values are **little-endian**. For example, storing `0x12345678` at address A writes `78 56 34 12` in order of increasing address.
 
-| Region | First address | Last address (inclusive) | Size |
+All ranges below include both endpoints. Keep every byte of an access inside the intended region. A multi-byte access to I/O can trigger several independent operations.
+
+## Address map
+
+| Region | First address | Last address | Mapped size |
 |---|---|---|---:|
-| RAM | 0x00000000 | 0x000FFFFF | 1 MiB |
-| ROM | 0x00100000 | 0x0010FFFF | 64 KiB |
-| VMEM | 0xF0000000 | 0xF002FFFF | 192 KiB |
-| VMEM flags | 0xF0030000 | 0xF0030000 | 1 byte |
+| On-chip RAM (M9K) | `0x00000000` | `0x0000FFFF` | 64 KiB |
+| External SDRAM | `0x00010000` | `0x0400FFFF` | 64 MiB |
+| Indexed framebuffer (M9K) | `0xF0040000` | `0xF0052BFF` | 75 KiB |
+| RGB444 palette (M9K) | `0xF0060000` | `0xF00601FF` | 512 B |
 
-Total mapped storage: 1,310,721 bytes (1.25 MiB plus one byte). Unmapped addresses have no backing memory in the C++ model (`mem()` returns null). Programs must keep every access within a mapped region, including its entire width. Fault behavior is not fully specified. The model uses separate host allocations; initial contents are not guaranteed by the available `mem_init()` snapshot.
+The two RAM regions form a contiguous address range. The bootloader occupies part of on-chip RAM. Peripheral registers are sparse and listed below. Treat all other addresses as unmapped.
 
-TEXT and DATA are loader concepts, not hardware regions. Stack and heap are software-managed; there is no hardware heap allocator. ROM is designated for firmware, although the reference memory implementation does not enforce write protection. No hardware programming mechanism is specified yet.
+### Low memory and stack
 
-## Stack
+| Purpose | First address | Last address | Use |
+|---|---|---|---|
+| Bootloader | `0x00000000` | `0x00000B52` | Reset entry at zero. The RTL rejects writes to this range. |
+| Interrupt vector table (IVT) | `0x00000BA0` | `0x00000F9F` | 256 writable 32-bit handler addresses |
+| Bootloader receive buffer | `0x00000FA0` | `0x00000FAF` | 16 bytes of loader scratch space |
 
-FP is the base; SP is a byte offset. The stack grows toward higher addresses in four-byte units. Initialize FP before using the stack, e.g. `lim fp 80000h`. The program must reserve non-overlapping space for its stack, code and data.
+Reserve the first 4 KiB for the boot environment. The [resident firmware](FIRMWARE.md) starts at `0x00001000`. An application using its handlers must leave the firmware image intact. TEXT and DATA placement comes from the EELF image. Neither section has a dedicated hardware memory bank.
+
+The stack grows toward higher addresses in four-byte slots. The CPU combines FP with a byte offset to form the stack address. Reserve space for the maximum stack depth, including saved registers and service arguments. Keep the stack clear of code, data and the IVT.
 
 ## Video memory
 
-256 × 256 pixels, three bytes per pixel, tightly packed, row-major. The stride is 768 bytes (`0x300`).
+### Framebuffer
+
+Each pixel holds one unsigned palette index. Rows run left to right with a stride of 320 bytes and no padding. The top-left pixel is (0, 0). The bottom-right pixel is (319, 239).
 
 ```text
-pixel_address(x,y) = 0xF0000000 + y * 768 + x * 3
+pixel_address(x, y) = 0xF0040000 + 320 * y + x
 ```
 
-Coordinates range from 0 to 255. The framebuffer is 24-bit RGB color storage. Byte/channel ordering should be kept consistent with the chosen renderer; the latest print example labels its stores B, G, R, but a definitive runtime-wide channel ordering has not been verified from the current renderer source.
+The VGA controller reads the framebuffer through a second memory port. It uses each index to fetch an RGB444 color from the palette. Changing one palette entry therefore affects every pixel using that index. Writes during active display can become visible within the current frame.
 
-| Flag bit | Mask | Name |
-|---:|---:|---|
-| 0 | 0x01 | DIRTY |
-| 1 | 0x02 | VSYNC |
-| 2 | 0x04 | ENABLE |
+### Palette
 
-SYS 1 sets VSYNC in the current core. Exact flag clearing, display refresh and ENABLE/DIRTY behavior are renderer-specific or pending a formal hardware contract. No physical video timing is implied by the framebuffer layout.
+Each of the 256 entries occupies **two bytes**. The low 12 bits encode `0x0RGB`, with four bits per channel.
+
+| Address for index i | Bits 7–4 | Bits 3–0 |
+|---|---|---|
+| `0xF0060000 + 2*i` | Green | Blue |
+| `0xF0060001 + 2*i` | Zero on read, ignored on write | Red |
+
+For example, write `0x0F80` to entry 1 by storing `0x80` at `0xF0060002` and `0x0F` at `0xF0060003`. A framebuffer byte of `0x01` then selects that color.
+
+## Memory-mapped I/O
+
+Each table row describes one byte. A dash marks an unsupported operation.
+
+| Address | Register | Read | Write |
+|---|---|---|---|
+| `0xF6000000` | UART_IO | Receive one byte | Transmit one byte |
+| `0xF6000001` | UART_RXLEN | RX FIFO occupancy | — |
+| `0xF6000002` | UART_TXLEN | TX FIFO occupancy | — |
+| `0xF7000000` | TICKS | Capture counter and read bits 7–0 | — |
+| `0xF7000001` | TICKS | Snapshot bits 15–8 | — |
+| `0xF7000002` | TICKS | Snapshot bits 23–16 | — |
+| `0xF7000003` | TICKS | Snapshot bits 31–24 | — |
+| `0xF8000000` | PSPAD | Button mask bits 7–0 | — |
+| `0xF8000001` | PSPAD | Button mask bits 15–8 | — |
+| `0xF9000000` | VBLANK | Vertical blanking status in bit 0 | — |
+| `0xFA000000` | TONE | — | Buffer phase increment bits 7–0 |
+| `0xFA000001` | TONE | — | Write bits 15–8 and apply both bytes |
+
+### Access order and timing
+
+- **UART** — Check UART_RXLEN before reading UART_IO. Use byte accesses so that adjacent FIFO counters remain separate.
+- **TICKS** — Read the low byte first to latch a 32-bit microsecond count. A single `LLN` at the base address reads the complete snapshot. The counter wraps every 4,294.967296 seconds (about 71 min 35 s). Compute elapsed time with unsigned subtraction modulo 2³².
+- **PSPAD** — A disconnected controller reads as zero. A zero mask alone cannot establish that a controller is connected.
+- **VBLANK** — Read bit 0 for the current level. To wait for the next rising edge, wait for zero and then one, or call `INT 7`. This register is separate from the VGA VSYNC output.
+- **TONE** — Use `SWD` at the base address or write the low byte before the high byte. The 16-bit value is the increment of a 32-bit phase accumulator. At a 50 MHz clock, the output frequency is `50,000,000 × increment / 2^32` Hz. An increment of 37,796 produces approximately 440 Hz. Zero stops phase advancement.

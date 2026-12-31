@@ -1,0 +1,9 @@
+EMCU ASSEMBLER - MEMORY MAP
+SECTION        ADDRESS        SIZE        SYMBOL
+------------------------------------------------
+.text          0x00010068     13          ecDone
+.text          0x00010075     52          ecFn_main
+.text          0x000100A9     39          ecL_main_0
+.text          0x000100D0     13          ecStackFault
+.text          0x000100DD     13          ecIndexFault
+.text          0x000100EA     13          ecMathFault
