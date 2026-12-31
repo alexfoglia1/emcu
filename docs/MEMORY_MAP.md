@@ -1,5 +1,7 @@
 # EMCU memory map and video
 
+[← Back to documentation](../README.md#documentation)
+
 The DE10-Lite SoC exposes a 32-bit byte address space. The CPU transfers one byte at a time over its 8-bit data bus. Multi-byte values are **little-endian**. For example, storing `0x12345678` at address A writes `78 56 34 12` in order of increasing address.
 
 All ranges below include both endpoints. Keep every byte of an access inside the intended region. A multi-byte access to I/O can trigger several independent operations.

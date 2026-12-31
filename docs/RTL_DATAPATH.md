@@ -1,5 +1,7 @@
 # EMCU — RTL signal map & datapath
 
+[← Back to documentation](../README.md#documentation)
+
 **Snapshot:** 8 dicembre 2026, RAM 64 KiB, bootloader UART operativo (TEXT).
 
 

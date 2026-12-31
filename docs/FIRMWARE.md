@@ -1,5 +1,7 @@
 # EMCU bootloader and resident firmware
 
+[← Back to documentation](../README.md#documentation)
+
 EMCU applications call assembly routines through the CPU's `INT` instruction. The resident firmware installs the handlers in RAM. The same application can also access the [memory-mapped peripherals](MEMORY_MAP.md#memory-mapped-io) directly.
 
 ## Boot and image placement
