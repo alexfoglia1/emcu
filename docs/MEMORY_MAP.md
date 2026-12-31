@@ -17,6 +17,63 @@ All ranges below include both endpoints. Keep every byte of an access inside the
 
 The two RAM regions form a contiguous address range. The bootloader occupies part of on-chip RAM. Peripheral registers are sparse and listed below. Treat all other addresses as unmapped.
 
+### Reference Model vs RTL
+The reference model DLL provides software API to R/W the MMIO memory regions.
+
+```c++
+typedef enum
+{
+	// Standard pad
+	PAD_SELECT = 1 << 0,
+	PAD_L3 = 1 << 1,
+	PAD_R3 = 1 << 2,
+	PAD_START = 1 << 3,
+	PAD_UP = 1 << 4,
+	PAD_RIGHT = 1 << 5,
+	PAD_DOWN = 1 << 6,
+	PAD_LEFT = 1 << 7,
+	PAD_L2 = 1 << 8,
+	PAD_R2 = 1 << 9,
+	PAD_L1 = 1 << 10,
+	PAD_R1 = 1 << 11,
+	PAD_TRIANGLE = 1 << 12,
+	PAD_CIRCLE = 1 << 13,
+	PAD_CROSS = 1 << 14,
+	PAD_SQUARE = 1 << 15,
+} psx_pad_buttons;
+
+typedef enum : uint8_t
+{
+	EMEM_READ = 0x00,
+	EMEM_WRITE = 0x01
+} emem_access_type_t;
+
+typedef uint16_t psx_pad_buttons_t;
+
+void				EMCU_ReceiveSerialByte(uint8_t byte_rx); // Used to transmit a byte from emulator to EMCU
+uint8_t				EMCU_TransmitSerialByte(bool* readDone); // Used to receive a byte from EMCU
+uint8_t				EMCU_UartRxAvailable(); // Check if EMCU has pending bytes from the emulator
+uint8_t				EMCU_UartTxAvailable(); // Check if EMCU has pending bytes to the emulator
+void				EMCU_SetPadButtonsState(psx_pad_buttons_t buttons_state); // Sets the value of PSPAD buttons state that EMCU will read
+psx_pad_buttons_t	EMCU_GetPadButtonsState(); // Get current PSPAD buttons state
+bool				EMCU_IsVBlank(); // Check if EMCU reads a VBLANK high
+void				EMCU_SetVBlank(bool vblank); // Set the value of VBLANK that EMCU will read
+uint16_t			EMCU_CurrentTone(); // Get current tone written by EMCU
+void				EMCU_Play(uint16_t tone); // Play a tone using miniaudio
+int					EMCU_Program(const char* eelf_path); // Program memory with the eelf at eelf_path
+void*               mem(uint32_t address, emem_access_type_t access_type); // Translate a pointer from EMCU space to user space on the host. Used to R/W
+```
+
+It is responsibility of the emulator to interact correclty with those regions. As example, the `runtime` emulator and RTL implementation are hereby compared.
+
+| Peripheral | Hardware Implementation | Runtime Emulation |
+|---|---|---|
+| PSPAD | Sony PlayStation controller interface | DualShock controller input through [GLFW](https://www.glfw.org/) |
+| TICKS | 32-bit hardware microsecond counter | Host monotonic clock using `std::chrono::steady_clock` |
+| TONE | DDS-based square wave generator | Software audio synthesis using [miniaudio](https://github.com/mackron/miniaudio) by [David Reid (mackron)](https://github.com/mackron) |
+| VGA | VGA controller with RGB444 output | OpenGL rendering through a GLFW window |
+| VBLANK | VGA controller | EMCU_SetVBlank(1) always, EMCU_SetVBlank(0) while drawing |
+
 ### Low memory and stack
 
 | Purpose | First address | Last address | Use |
