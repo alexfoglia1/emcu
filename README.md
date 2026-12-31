@@ -20,6 +20,7 @@ EMCU provides the C++ reference model, along with an SDK and an emulator to star
 - [Memory map and video](docs/MEMORY_MAP.md)
 - [Executable format](docs/EELF.md)
 - [Assembly language and calling conventions](docs/ASSEMBLY.md)
+- [eC language](docs/EC.md)
 - [System services and firmware](docs/FIRMWARE.md)
 - [RTL implementation goals](docs/RTL.md)
 - [RTL Datapath](docs/RTL_DATAPATH.md)
@@ -353,12 +354,6 @@ if __name__ == "__main__":
 ```
 
 This script will be invoked to both compile and run inside the EMCU emulated runtime environment your sources.
-If located outside the EMCU repository tree, `ec.py` expects the following global variables to be set
-| Variable | Value |
-|---|---|
-| `EMCU_ASM` | `path/to/emcu/asm/binary` |
-| `EMCU_ECC` | `path/to/emcu/ecc/binary` |
-| `EMCU_RUNTIME` | `path/to/emcu/runtime/binary` |
 
 Inside `ec-work` create a `.vscode` directory:
 ```sh
@@ -486,6 +481,14 @@ Navigate the left-side menu or press `F5`
 Confirm the firmware path and then press `Enter`.
 
 ![Execution](./docs/images/run.gif)
+
+### Toolchain
+If located outside the EMCU repository tree, `ec.py` expects the following global variables to be set
+| Variable | Value |
+|---|---|
+| `EMCU_ASM` | `path/to/emcu/asm/binary` |
+| `EMCU_ECC` | `path/to/emcu/ecc/binary` |
+| `EMCU_RUNTIME` | `path/to/emcu/runtime/binary` |
 
 ### Note about firmware and bootloader development
 
