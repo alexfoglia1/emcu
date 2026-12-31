@@ -50,18 +50,18 @@ typedef enum : uint8_t
 
 typedef uint16_t psx_pad_buttons_t;
 
-void				EMCU_ReceiveSerialByte(uint8_t byte_rx); // Used to transmit a byte from emulator to EMCU
-uint8_t				EMCU_TransmitSerialByte(bool* readDone); // Used to receive a byte from EMCU
-uint8_t				EMCU_UartRxAvailable(); // Check if EMCU has pending bytes from the emulator
-uint8_t				EMCU_UartTxAvailable(); // Check if EMCU has pending bytes to the emulator
-void				EMCU_SetPadButtonsState(psx_pad_buttons_t buttons_state); // Sets the value of PSPAD buttons state that EMCU will read
-psx_pad_buttons_t	EMCU_GetPadButtonsState(); // Get current PSPAD buttons state
-bool				EMCU_IsVBlank(); // Check if EMCU reads a VBLANK high
-void				EMCU_SetVBlank(bool vblank); // Set the value of VBLANK that EMCU will read
-uint16_t			EMCU_CurrentTone(); // Get current tone written by EMCU
-void				EMCU_Play(uint16_t tone); // Play a tone using miniaudio
-int					EMCU_Program(const char* eelf_path); // Program memory with the eelf at eelf_path
-void*               mem(uint32_t address, emem_access_type_t access_type); // Translate a pointer from EMCU space to user space on the host. Used to R/W
+void EMCU_ReceiveSerialByte(uint8_t byte_rx); // Used to transmit a byte from emulator to EMCU
+uint8_t	EMCU_TransmitSerialByte(bool* readDone); // Used to receive a byte from EMCU
+uint8_t	EMCU_UartRxAvailable(); // Check if EMCU has pending bytes from the emulator
+uint8_t	EMCU_UartTxAvailable(); // Check if EMCU has pending bytes to the emulator
+void EMCU_SetPadButtonsState(psx_pad_buttons_t buttons_state); // Sets the value of PSPAD buttons state that EMCU will read
+psx_pad_buttons_t EMCU_GetPadButtonsState(); // Get current PSPAD buttons state
+bool EMCU_IsVBlank(); // Check if EMCU reads a VBLANK high
+void EMCU_SetVBlank(bool vblank); // Set the value of VBLANK that EMCU will read
+uint16_t EMCU_CurrentTone(); // Get current tone written by EMCU
+void EMCU_Play(uint16_t tone); // Play a tone using miniaudio
+int EMCU_Program(const char* eelf_path); // Program memory with the eelf at eelf_path
+void* mem(uint32_t address, emem_access_type_t access_type); // Translate a pointer from EMCU space to user space on the host. Used to R/W
 ```
 
 It is responsibility of the emulator to interact correclty with those regions. As example, the `runtime` emulator and RTL implementation are hereby compared.
