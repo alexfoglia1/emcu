@@ -473,11 +473,11 @@ Open the `ec-work` folder inside VSCode and create a new file e.g. `factorial.eC
 
 Press `Ctrl`+`Shift`+`P` and then input `Run Build Task`
 
-![Run Build Task](./docs/images/run-build-task.png)
+![Run Build Task](./docs/images/run-compile-task.png)
 
 Press `Enter` and wait for compilation to be executed.
 
-![Build Done](./docs/images/build-success.png)
+![Build Done](./docs/images/compile-success.png)
 
 Navigate the left-side menu or press `F5`
 
