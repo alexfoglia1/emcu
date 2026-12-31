@@ -95,7 +95,29 @@ After reset, check for `EMCU BOOTLOADER` on the application UART. Load the resid
 | `b` followed by eight hexadecimal digits | Set the breakpoint address |
 | `r` | Request reset |
 
-The extended debug client decodes a 45-byte **big-endian** dump using Python format `>IBIIIIIIHHIII`. It contains PC, opcode, three operands, REGERR, two register read values, two read selectors, RA, SP and FP. Match the client to the FPGA build. The debug transport byte order is independent of little-endian instruction and data memory.
+The [debugger](https://github.com/alexfoglia1/emcu_debugger) clients interacts with the hardware debugger on its UART interface, and decodes a 45-byte **big-endian** dump using the following structure:
+
+```c++
+#pragma pack(push, 1)
+typedef struct
+{
+	uint32_t program_counter;
+	uint8_t  opcode;
+	uint32_t op1;
+	uint32_t op2;
+	uint32_t op3;
+	uint32_t regerr;
+	uint32_t rf_read_data_1;
+	uint32_t rf_read_data_2;
+	uint16_t rf_read_addr_1;
+	uint16_t rf_read_addr_2;
+	uint32_t ra;
+	uint32_t sp;
+	uint32_t fp;
+} emcu_debug_packet_t;
+```
+
+ It contains PC, opcode, three operands, REGERR, two register read values, two read selectors, RA, SP and FP. Match the client to the FPGA build. The debug transport byte order is independent of little-endian instruction and data memory.
 
 A debug halt allows stepping and continuation. A controller FAULT requires reset. Inspect REGERR and PC before resetting. The [ISA error table](ISA.md#rtl-error-handling) distinguishes controller faults from recoverable arithmetic errors.
 
