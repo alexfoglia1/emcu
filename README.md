@@ -480,7 +480,7 @@ Navigate the left-side menu or press `F5`
 
 Confirm the firmware path and then press `Enter`.
 
-![Execution](./docs/images/run.gif)
+![Execution](./docs/images/C2413CC0-EBBD-4BCE-9471-5FD9494677BE.gif)
 
 ### Toolchain
 If located outside the EMCU repository tree, `ec.py` expects the following global variables to be set
