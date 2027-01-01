@@ -17,7 +17,7 @@ stop:
     jmp stop
 ```
 
-With the assembler and runtime on PATH, run the following from the source directory.
+With the [assembler and runtime tools](../README.md#toolchain) on PATH, run the following from the source directory.
 
 ```sh
 emcu-asm example.S -o example.eelf
